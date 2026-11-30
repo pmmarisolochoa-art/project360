@@ -3,13 +3,14 @@ import type { Client } from '@/types/client';
 import type { Task } from '@/types/task';
 import type { Meeting } from '@/types/meeting';
 import type { RopreItem } from '@/types/ropre';
-import type { ContentPiece } from '@/types/content';
+import type { ContentPiece, ContentMetricSnapshot } from '@/types/content';
 import type { ProjectionState } from '@/types/projection';
 import type { Funnel, FunnelPhase } from '@/types/funnel';
 import type { TeamMember } from '@/types/teamMember';
 import type { TeamRoleSlug } from '@/types/team';
 import type { Program } from '@/types/program';
 import type { Lead, LeadEvent, LeadStage } from '@/types/lead';
+import type { FinanzasMensual } from '@/types/finanzas';
 import { seedClients, seedMeetings, seedTasks } from '@/data/seed';
 import { useRopreStore } from '@/store/useRopreStore';
 
@@ -219,6 +220,7 @@ function rowToLead(row: Record<string, unknown>): Lead {
     closerComisionPct: r.closer_comision_pct ?? undefined,
     lostReason: r.lost_reason ?? undefined,
     externalId: r.external_id ?? undefined,
+    originContentPieceId: r.origin_content_piece_id ?? undefined,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     closedAt: r.closed_at ?? undefined,
@@ -267,6 +269,7 @@ function leadToRow(l: Partial<Lead>, partial = false): Record<string, unknown> {
     closerComisionPct: 'closer_comision_pct',
     lostReason: 'lost_reason',
     externalId: 'external_id',
+    originContentPieceId: 'origin_content_piece_id',
     createdAt: 'created_at',
     updatedAt: 'updated_at',
     closedAt: 'closed_at',
@@ -544,6 +547,46 @@ export const ContentRepo = {
   async remove(id: string): Promise<void> {
     if (!usingRemote || !supabase) return;
     const { error } = await supabase.from('content_pieces').delete().eq('id', id);
+    if (error) throw error;
+  },
+};
+
+/* ─────────────── CONTENT PIECE METRICS (serie de tiempo) ─────────────── */
+
+export const ContentMetricsRepo = {
+  async listByPiece(contentPieceId: string): Promise<ContentMetricSnapshot[]> {
+    if (!usingRemote || !supabase) return [];
+    const { data, error } = await supabase
+      .from('content_piece_metrics')
+      .select('*')
+      .eq('content_piece_id', contentPieceId)
+      .order('captured_at', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map(rowToContentMetric);
+  },
+  async listByPieceIds(contentPieceIds: string[]): Promise<ContentMetricSnapshot[]> {
+    if (!usingRemote || !supabase || contentPieceIds.length === 0) return [];
+    const { data, error } = await supabase
+      .from('content_piece_metrics')
+      .select('*')
+      .in('content_piece_id', contentPieceIds)
+      .order('captured_at', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map(rowToContentMetric);
+  },
+  async create(snapshot: ContentMetricSnapshot): Promise<ContentMetricSnapshot> {
+    if (!usingRemote || !supabase) return snapshot;
+    const { data, error } = await supabase
+      .from('content_piece_metrics')
+      .insert(contentMetricToRow(snapshot))
+      .select()
+      .single();
+    if (error) throw error;
+    return rowToContentMetric(data);
+  },
+  async remove(id: string): Promise<void> {
+    if (!usingRemote || !supabase) return;
+    const { error } = await supabase.from('content_piece_metrics').delete().eq('id', id);
     if (error) throw error;
   },
 };
@@ -1027,6 +1070,7 @@ function rowToContent(row: Record<string, unknown>): ContentPiece {
     createdBy: r.created_by ?? undefined,
     approvedBy: r.approved_by ?? undefined,
     createdAt: r.created_at,
+    manychatKeyword: r.manychat_keyword ?? undefined,
   };
 }
 
@@ -1057,11 +1101,75 @@ function contentToRow(c: Partial<ContentPiece>, partial = false): Record<string,
     createdBy: 'created_by',
     approvedBy: 'approved_by',
     createdAt: 'created_at',
+    manychatKeyword: 'manychat_keyword',
   };
   const row: Record<string, unknown> = {};
   for (const key of Object.keys(c) as Array<keyof ContentPiece>) {
     if (partial && c[key] === undefined) continue;
     row[map[key]] = c[key];
+  }
+  return row;
+}
+
+function rowToContentMetric(row: Record<string, unknown>): ContentMetricSnapshot {
+  const r = row as any;
+  return {
+    id: r.id,
+    contentPieceId: r.content_piece_id,
+    frameIndex: r.frame_index ?? 0,
+    capturedAt: r.captured_at,
+    source: r.source,
+    reach: r.reach ?? undefined,
+    impressions: r.impressions ?? undefined,
+    likes: r.likes ?? undefined,
+    comments: r.comments ?? undefined,
+    shares: r.shares ?? undefined,
+    saves: r.saves ?? undefined,
+    profileVisits: r.profile_visits ?? undefined,
+    bioLinkClicks: r.bio_link_clicks ?? undefined,
+    follows: r.follows ?? undefined,
+    videoDurationSeconds: r.video_duration_seconds ?? undefined,
+    avgWatchTimeSeconds: r.avg_watch_time_seconds ?? undefined,
+    exits: r.exits ?? undefined,
+    replies: r.replies ?? undefined,
+    tapsForward: r.taps_forward ?? undefined,
+    tapsBack: r.taps_back ?? undefined,
+    adSpend: r.ad_spend ?? undefined,
+    createdBy: r.created_by ?? undefined,
+    createdAt: r.created_at,
+  };
+}
+
+function contentMetricToRow(s: Partial<ContentMetricSnapshot>, partial = false): Record<string, unknown> {
+  const map: Record<keyof ContentMetricSnapshot, string> = {
+    id: 'id',
+    contentPieceId: 'content_piece_id',
+    frameIndex: 'frame_index',
+    capturedAt: 'captured_at',
+    source: 'source',
+    reach: 'reach',
+    impressions: 'impressions',
+    likes: 'likes',
+    comments: 'comments',
+    shares: 'shares',
+    saves: 'saves',
+    profileVisits: 'profile_visits',
+    bioLinkClicks: 'bio_link_clicks',
+    follows: 'follows',
+    videoDurationSeconds: 'video_duration_seconds',
+    avgWatchTimeSeconds: 'avg_watch_time_seconds',
+    exits: 'exits',
+    replies: 'replies',
+    tapsForward: 'taps_forward',
+    tapsBack: 'taps_back',
+    adSpend: 'ad_spend',
+    createdBy: 'created_by',
+    createdAt: 'created_at',
+  };
+  const row: Record<string, unknown> = {};
+  for (const key of Object.keys(s) as Array<keyof ContentMetricSnapshot>) {
+    if (partial && s[key] === undefined) continue;
+    row[map[key]] = s[key];
   }
   return row;
 }
@@ -1110,4 +1218,64 @@ function rowToTeam(row: Record<string, unknown>): TeamAssignmentRow {
     weeklyAchievements: r.weekly_achievements ?? '',
     kpiValues: r.kpi_values ?? {},
   };
+}
+
+/* ─────────────── FINANZAS MENSUAL ─────────────── */
+
+export const FinanzasRepo = {
+  /**
+   * Nunca lanza: vive dentro del `Promise.all` grande del bootstrap junto a
+   * clientes/tareas/reuniones — si la tabla `finanzas_mensual` todavía no
+   * existe en este entorno (migración 065 sin correr), un `throw` aquí tumba
+   * TODA la hidratación y el dashboard muestra "0 clientes" sin que se haya
+   * borrado nada (visto en vivo, 13-nov-2026). Mejor degradar: Finanzas
+   * llega vacío, el resto de la app sigue viva.
+   */
+  async listByClientIds(clientIds: string[]): Promise<FinanzasMensual[]> {
+    if (!usingRemote || !supabase || clientIds.length === 0) return [];
+    const { data, error } = await supabase.from('finanzas_mensual').select('*').in('client_id', clientIds);
+    if (error) {
+      console.warn('[FinanzasRepo] no se pudo cargar finanzas_mensual — ¿falta correr la migración 065?', error);
+      return [];
+    }
+    return (data ?? []).map(rowToFinanzas);
+  },
+  async create(f: FinanzasMensual): Promise<FinanzasMensual> {
+    if (!usingRemote || !supabase) return f;
+    const { data, error } = await supabase.from('finanzas_mensual').insert(finanzasToRow(f)).select().single();
+    if (error) throw error;
+    return rowToFinanzas(data);
+  },
+  async update(id: string, patch: Partial<FinanzasMensual>): Promise<void> {
+    if (!usingRemote || !supabase) return;
+    const { error } = await supabase.from('finanzas_mensual').update(finanzasToRow(patch as FinanzasMensual, true)).eq('id', id);
+    if (error) throw error;
+  },
+};
+
+function rowToFinanzas(row: Record<string, unknown>): FinanzasMensual {
+  const r = row as any;
+  return {
+    id: r.id,
+    clientId: r.client_id,
+    periodo: r.periodo,
+    gastosAds: r.gastos_ads ?? 0,
+    gastosOtros: r.gastos_otros ?? 0,
+    metaIngresos: r.meta_ingresos ?? null,
+    notas: r.notas ?? undefined,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+function finanzasToRow(f: Partial<FinanzasMensual>, partial = false): Record<string, unknown> {
+  const row: Record<string, unknown> = {};
+  if (!partial || f.id !== undefined) row.id = f.id;
+  if (!partial || f.clientId !== undefined) row.client_id = f.clientId;
+  if (!partial || f.periodo !== undefined) row.periodo = f.periodo;
+  if (!partial || f.gastosAds !== undefined) row.gastos_ads = f.gastosAds ?? 0;
+  if (!partial || f.gastosOtros !== undefined) row.gastos_otros = f.gastosOtros ?? 0;
+  if (!partial || f.metaIngresos !== undefined) row.meta_ingresos = f.metaIngresos ?? null;
+  if (!partial || f.notas !== undefined) row.notas = f.notas ?? null;
+  return row;
 }

@@ -10,7 +10,9 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { useFunnelLaunchStore } from '@/store/useFunnelLaunchStore';
 import { useLinksStore } from '@/store/useLinksStore';
 import { useLeadsStore } from '@/store/useLeadsStore';
-import { rowToClient, rowToTask, rowToMeeting, ContentRepo, ProjectionsRepo, RopreRepo, TeamRepo, TeamMembersRepo, ProgramsRepo, FunnelLaunchRepo, LeadsRepo, LeadEventsRepo } from './repositories';
+import { useFinanzasStore } from '@/store/useFinanzasStore';
+import { useContentMetricsStore } from '@/store/useContentMetricsStore';
+import { rowToClient, rowToTask, rowToMeeting, ContentRepo, ContentMetricsRepo, ProjectionsRepo, RopreRepo, TeamRepo, TeamMembersRepo, ProgramsRepo, FunnelLaunchRepo, LeadsRepo, LeadEventsRepo, FinanzasRepo } from './repositories';
 import { TaskLinksRepo } from './taskLinks';
 import type { Client } from '@/types/client';
 import type { Task } from '@/types/task';
@@ -40,6 +42,7 @@ function clearRemoteData(): void {
   useFunnelLaunchStore.setState({ funnels: [], phases: [] });
   useLinksStore.getState().hydrate([]);
   useLeadsStore.getState().hydrate([], []);
+  useFinanzasStore.getState().hydrate([]);
 }
 
 /**
@@ -164,7 +167,7 @@ async function runBootstrap(version: number): Promise<BootstrapResult> {
     if (clients.length > 0) {
 
       // Hidratar content_pieces y projections en paralelo
-      const [contentPieces, projections, ropre, teamAssignments, teamMembers, programs, funnelData, links, leads, leadEvents] = await Promise.all([
+      const [contentPieces, projections, ropre, teamAssignments, teamMembers, programs, funnelData, links, leads, leadEvents, finanzas] = await Promise.all([
         ContentRepo.listByClientIds(clientIds),
         ProjectionsRepo.listByClientIds(clientIds),
         RopreRepo.listByClientIds(clientIds),
@@ -175,9 +178,19 @@ async function runBootstrap(version: number): Promise<BootstrapResult> {
         TaskLinksRepo.listByClientIds(clientIds),
         LeadsRepo.listByClientIds(clientIds),
         LeadEventsRepo.listByClientIds(clientIds),
+        FinanzasRepo.listByClientIds(clientIds),
       ]);
       if (version !== sessionVersion) return { source: 'remote' };
       useContentStore.setState({ pieces: contentPieces });
+      // Métricas de contenido: no bloquean la hidratación principal — se
+      // cargan aparte y se sincronizan cuando lleguen.
+      if (contentPieces.length > 0) {
+        void ContentMetricsRepo.listByPieceIds(contentPieces.map((p) => p.id))
+          .then((snapshots) => {
+            if (version === sessionVersion) useContentMetricsStore.setState({ snapshots });
+          })
+          .catch((err) => console.warn('[bootstrap] No se pudieron cargar métricas de contenido:', err));
+      }
       useProjectionStore.setState({ states: projections });
       useRopreStore.setState({ items: ropre });
       useTeamStore.setState({ assignments: teamAssignments as never });
@@ -186,6 +199,7 @@ async function runBootstrap(version: number): Promise<BootstrapResult> {
       useFunnelLaunchStore.setState({ funnels: funnelData.funnels, phases: funnelData.phases });
       useLinksStore.getState().hydrate(links);
       useLeadsStore.getState().hydrate(leads, leadEvents);
+      useFinanzasStore.getState().hydrate(finanzas);
       // Se detalla cuántos son Espacio de Agencia: sin ese dato, un problema
       // de "no aparece la opción Personal" obliga a adivinar si el cliente no
       // llegó o si llegó sin su marca. Con esto se distingue de un vistazo.

@@ -6,7 +6,7 @@ import type { ContentPiece } from '@/types/content';
 import { RETENTION_FORMATS } from '@/types/content';
 import { useContentMetricsStore } from '@/store/useContentMetricsStore';
 import { useLeadsStore } from '@/store/useLeadsStore';
-import { totalCobradoLead } from '@/utils/ventas';
+import { resultadosDePieza } from '@/utils/contentResultados';
 import { withAlpha } from '@/utils/colorGenerator';
 import { genId } from '@/utils/id';
 
@@ -86,28 +86,11 @@ export function ContentMetricsPanel({
     () => allSnapshots.filter((m) => m.contentPieceId === piece.id).sort((a, b) => a.capturedAt.localeCompare(b.capturedAt)),
     [allSnapshots, piece.id],
   );
-  const leadsAtribuidos = useMemo(
-    () => allLeads.filter((l) => l.originContentPieceId === piece.id),
-    [allLeads, piece.id],
+
+  const { dmCount, leadsCalificados: leadsCalificadosCount, ventas: ventasCount, facturado, scorePromedio, calidadLabel, roas } = useMemo(
+    () => resultadosDePieza(piece.id, allSnapshots, allLeads),
+    [piece.id, allSnapshots, allLeads],
   );
-
-  // Se mide por RESULTADOS, no por volumen (founder, 24-nov-2026):
-  // - DM: TODO lo que ManyChat capturó con la palabra clave de esta pieza.
-  // - Leads calificados: de esos, los que avanzaron más allá de "nuevo" sin
-  //   descartarse — un filtro intencionalmente más estricto que "DM".
-  // - Ventas / Facturado: leads en etapa 'ganado' atribuidos a esta pieza.
-  const dmCount = leadsAtribuidos.length;
-  const leadsCalificados = leadsAtribuidos.filter((l) => l.etapa !== 'nuevo' && l.etapa !== 'no_calificado');
-  const ventas = leadsAtribuidos.filter((l) => l.etapa === 'ganado');
-  const facturado = ventas.reduce((sum, l) => sum + totalCobradoLead(l), 0);
-  const conScore = leadsAtribuidos.filter((l) => typeof l.score === 'number');
-  const scorePromedio = conScore.length > 0
-    ? Math.round(conScore.reduce((sum, l) => sum + (l.score ?? 0), 0) / conScore.length)
-    : null;
-  const calidadLabel = scorePromedio === null ? null : scorePromedio >= 70 ? 'Alta' : scorePromedio >= 40 ? 'Media' : 'Baja';
-
-  const adSpend = [...snapshots].reverse().find((s) => s.frameIndex === 0 && s.adSpend)?.adSpend;
-  const roas = adSpend && adSpend > 0 ? facturado / adSpend : null;
 
   const isStory = piece.format === 'story';
   const isVideo = RETENTION_FORMATS.includes(piece.format);
@@ -136,8 +119,8 @@ export function ContentMetricsPanel({
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <ResultTile label="DM (ManyChat)" value={String(dmCount)} />
-          <ResultTile label="Leads calificados" value={String(leadsCalificados.length)} />
-          <ResultTile label="Ventas" value={String(ventas.length)} tone={ventas.length > 0 ? 'good' : undefined} />
+          <ResultTile label="Leads calificados" value={String(leadsCalificadosCount)} />
+          <ResultTile label="Ventas" value={String(ventasCount)} tone={ventasCount > 0 ? 'good' : undefined} />
           <ResultTile label="Facturado" value={facturado > 0 ? `$${facturado.toLocaleString('es-CO')}` : '—'} tone={facturado > 0 ? 'good' : undefined} />
         </div>
         {(calidadLabel || roas !== null) && (

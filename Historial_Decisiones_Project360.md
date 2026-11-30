@@ -4,6 +4,20 @@
 
 ---
 
+## 2026-11-24/27 — Contenidos: medir por RESULTADOS (no cantidad) + atribución automática por ManyChat + formato de contenido ensayado y aparcado
+
+**(1) Base de métricas orgánicas** (migración 066): `content_piece_metrics` como serie de tiempo manual por pieza (reach, impresiones, likes, comentarios, guardados, seguidores, retención de video agregada — explícitamente **sin** desglose por tramo hook/cuerpo/CTA, porque la API de Meta no lo expone), con `frame_index` para secuencias de Historia. Panel nuevo en el drawer de la pieza, visible solo si está Publicada.
+
+**(2) Giro explícito de la founder: "medir por resultados, no por cantidad de publicaciones."** Migración 067: pestaña **"Resultados"** (ahora la que abre por defecto en Contenido) agrega por mes de publicación — alcance, comentarios, DM, leads calificados, ventas, facturado, comparado vs. mes anterior — más salud del pipeline previo a publicar y ranking de piezas más quietas.
+
+**(3) Atribución automática por palabra clave de ManyChat**, cerrando el hueco manual de la sesión anterior: cada pieza puede llevar `manychat_keyword` (única por cliente); webhook nuevo `api/manychat/webhook.ts` recibe la palabra + el contacto y crea el Lead en Ventas con `origin_content_piece_id` ya resuelto, vía la misma función `api_lead_crear` que usa la API pública v1 (extendida con 3 parámetros opcionales, sin romper los llamadores existentes). **Falta que la founder configure el lado de ManyChat** (paso "External Request" + `MANYCHAT_WEBHOOK_SECRET` en Vercel) para que entren datos reales — sin eso, DM/Leads/Ventas quedan en 0.
+
+**(4) Bug real encontrado revisando en pantalla (no en producción):** abrir el panel de métricas de una pieza producía un loop infinito de React ("Maximum update depth exceeded") — dos selectores de Zustand devolvían un arreglo nuevo en cada render. Corregido: seleccionar el arreglo crudo (referencia estable) y filtrar con `useMemo`. Documentado en la interfaz del store para que no se repita.
+
+**(5) Ensayo de formato de contenido — APARCADO, no implementado como feature.** A partir de un Reel viral ajeno (@ramiro.cubria, formato explicativo sin cara con motion graphics ilustrado), se armó un guion calcando la fórmula (hook-pregunta → 3 pasos → payoff → CTA de comentario) sobre Project360 mismo, y se produjo un ensayo completo: voz IA (ElevenLabs "Fernanda", generada por la founder — las voces de Higgsfield probadas antes sonaban "gringas", y ese workspace se quedó sin créditos) + pantalla real de la app grabada con Playwright/Chrome headless (modo local, sin tocar producción) + subtítulos animados con el skill `video-editor` (ffmpeg + Whisper + Remotion). **Decisión: queda registrada como opción probada — no se sigue puliendo por ahora.** Se vuelve al desarrollo de la app.
+
+---
+
 ## 2026-10-22 — Contenidos: bug de producción real + drag-and-drop + automatización vía Cerebro Alejo + selección múltiple
 
 Sesión larga de seguimiento al rediseño del 21-oct, con un bug de producción real en el medio.

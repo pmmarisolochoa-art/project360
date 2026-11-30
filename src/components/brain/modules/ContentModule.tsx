@@ -8,6 +8,7 @@ import {
 import { ImportarContenidoCSVModal } from './ImportarContenidoCSVModal';
 import { ContentMetricsPanel } from './ContentMetricsPanel';
 import { ContentResultsTab } from './ContentResultsTab';
+import { ContentPiecesGrid } from './ContentPiecesGrid';
 import { DIAS_ATASCADA, ESTADOS_ABIERTOS, diasEnPipeline, estaAtascada } from '@/utils/contentPipeline';
 import {
   startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays,
@@ -38,7 +39,7 @@ export function ContentModule({ client, readOnly = false }: { client: Client; re
     () => allPieces.filter((p) => p.clientId === client.id),
     [allPieces, client.id],
   );
-  const [tab, setTab] = useState<'pipeline' | 'resultados' | 'kpis'>('resultados');
+  const [tab, setTab] = useState<'pipeline' | 'resultados' | 'piezas' | 'kpis'>('resultados');
   const [view, setView] = useState<'kanban' | 'calendar'>('calendar');
   const [editing, setEditing] = useState<ContentPiece | null>(null);
   const [creating, setCreating] = useState<{ date: Date } | null>(null);
@@ -109,14 +110,14 @@ export function ContentModule({ client, readOnly = false }: { client: Client; re
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="inline-flex rounded-[10px] border border-border-default bg-bg-surface p-1">
-          {(['resultados', 'pipeline', 'kpis'] as const).map((t) => (
+          {(['resultados', 'piezas', 'pipeline', 'kpis'] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
               className="text-[12px] font-semibold rounded-[7px] px-3.5 py-1.5 transition-colors"
               style={tab === t ? { background: withAlpha(accent, 0.16), color: accent } : { color: 'var(--text-secondary)' }}
             >
-              {t === 'resultados' ? 'Resultados' : t === 'pipeline' ? 'Pipeline' : 'KPIs'}
+              {t === 'resultados' ? 'Resultados' : t === 'piezas' ? 'Piezas' : t === 'pipeline' ? 'Pipeline' : 'KPIs'}
             </button>
           ))}
         </div>
@@ -200,6 +201,8 @@ export function ContentModule({ client, readOnly = false }: { client: Client; re
         </>
       ) : tab === 'resultados' ? (
         <ContentResultsTab pieces={pieces} accent={accent} onOpen={setEditing} />
+      ) : tab === 'piezas' ? (
+        <ContentPiecesGrid pieces={pieces} accent={accent} onOpen={setEditing} />
       ) : (
         <ContentKpisTab pieces={pieces} accent={accent} />
       )}

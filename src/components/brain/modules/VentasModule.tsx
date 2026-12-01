@@ -723,7 +723,7 @@ export function VentasModule({ client, readOnly = false }: { client: Client; rea
                 fuente: data.fuente,
                 setterId: data.setterId || undefined,
                 closerId: data.closerId || undefined,
-                etapa: 'nuevo',
+                etapa: data.etapa,
                 cashCollected: 0,
                 createdAt: new Date().toISOString(),
                 updatedAt: new Date().toISOString(),
@@ -1549,13 +1549,14 @@ function AddLeadModal({
   setters: TeamOption[];
   closers: TeamOption[];
   onClose: () => void;
-  onCreate: (data: { nombre: string; telefono: string; fuente: LeadSource; setterId: string; closerId: string }) => void;
+  onCreate: (data: { nombre: string; telefono: string; fuente: LeadSource; setterId: string; closerId: string; etapa: LeadStage }) => void;
 }) {
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
   const [fuente, setFuente] = useState<LeadSource>('meta_ads');
   const [setterId, setSetterId] = useState('');
   const [closerId, setCloserId] = useState('');
+  const [etapa, setEtapa] = useState<LeadStage>('nuevo');
 
   return (
     <>
@@ -1586,6 +1587,15 @@ function AddLeadModal({
                 ))}
               </select>
             </label>
+            <label className="block">
+              <span className="text-[11px] text-text-muted">Calificación</span>
+              <select value={etapa} onChange={(e) => setEtapa(e.target.value as LeadStage)}
+                className="w-full mt-1 rounded-lg border border-border-default bg-bg-base px-2.5 py-1.5 text-[13px]">
+                {LEAD_STAGES.map((s) => (
+                  <option key={s} value={s}>{LEAD_STAGE_LABELS[s]}</option>
+                ))}
+              </select>
+            </label>
             <div className="grid grid-cols-2 gap-2.5">
               <label className="block">
                 <span className="text-[11px] text-text-muted">Setter</span>
@@ -1608,7 +1618,7 @@ function AddLeadModal({
           <div className="flex justify-end gap-2 mt-5">
             <button onClick={onClose} className="text-[12px] font-medium text-text-secondary px-3 py-1.5 rounded-lg hover:bg-bg-hover">Cancelar</button>
             <button
-              onClick={() => nombre.trim() && onCreate({ nombre: nombre.trim(), telefono, fuente, setterId, closerId })}
+              onClick={() => nombre.trim() && onCreate({ nombre: nombre.trim(), telefono, fuente, setterId, closerId, etapa })}
               disabled={!nombre.trim()}
               className="text-[12px] font-semibold text-white px-3.5 py-1.5 rounded-lg disabled:opacity-40"
               style={{ background: client.primaryColor }}

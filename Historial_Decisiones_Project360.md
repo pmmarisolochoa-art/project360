@@ -4,6 +4,14 @@
 
 ---
 
+## 2026-12-01 — Ventas: calificación de etapa al crear un lead + "No contesta" NO se repite como etapa nueva
+
+**(1) Modal "Nuevo lead" gana el campo "Calificación".** Antes el lead se creaba siempre fijo en `nuevo`; ahora hay un desplegable con las 9 etapas del pipeline (`VentasModule.tsx`, componente `AddLeadModal`) y el lead entra directo a la columna del Kanban que corresponda. Útil para cargar leads que ya vienen de una etapa avanzada (ej. un lead viejo rescatado desde WhatsApp). Verificado en producción creando y borrando un lead real contra David Guerrero: con "Calificación" en No calificado cae en esa columna; con el default (Nuevo) sin tocar el campo, se comporta exactamente igual que antes.
+
+**(2) "No contesta" vuelve a pedirse — y se reconfirma la decisión del 21-oct-2026: NO se agrega como etapa nueva del Kanban.** Las etapas del pipeline son fijas a propósito (permiten comparar el embudo entre clientes). La founder confirmó usar lo que ya existe: la cajita **"Sin respuesta (+5D)"** en KPIs de Ventas, que filtra el Kanban por leads con más de 5 días sin contacto, sin tocar la base de datos. No hubo cambio de código en este punto — solo se repasó dónde está la función ya construida.
+
+**(3) Higiene de ramas en caliente:** mientras se trabajaba este cambio, otra terminal pusheó el PR de la PWA (ver 16-nov abajo) a `main`. `git fetch`+`pull` trajo un conflicto de merge en este mismo archivo (dos entradas legítimas, solo desordenadas cronológicamente por el merge) — resuelto a mano conservando ambas, typecheck+build corridos de nuevo antes de pushear.
+
 ## 2026-11-24/27 — Contenidos: medir por RESULTADOS (no cantidad) + atribución automática por ManyChat + formato de contenido ensayado y aparcado
 
 **(1) Base de métricas orgánicas** (migración 066): `content_piece_metrics` como serie de tiempo manual por pieza (reach, impresiones, likes, comentarios, guardados, seguidores, retención de video agregada — explícitamente **sin** desglose por tramo hook/cuerpo/CTA, porque la API de Meta no lo expone), con `frame_index` para secuencias de Historia. Panel nuevo en el drawer de la pieza, visible solo si está Publicada.

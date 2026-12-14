@@ -200,7 +200,7 @@ export function ContentModule({ client, readOnly = false }: { client: Client; re
           )}
         </>
       ) : tab === 'resultados' ? (
-        <ContentResultsTab pieces={pieces} accent={accent} onOpen={setEditing} />
+        <ContentResultsTab pieces={pieces} accent={accent} onOpen={setEditing} clientId={client.id} />
       ) : tab === 'piezas' ? (
         <ContentPiecesGrid pieces={pieces} accent={accent} onOpen={setEditing} />
       ) : (

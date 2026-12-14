@@ -9,6 +9,7 @@ import { useLeadsStore } from '@/store/useLeadsStore';
 import { totalCobradoLead } from '@/utils/ventas';
 import { diasEnPipeline, estaAtascada } from '@/utils/contentPipeline';
 import { withAlpha } from '@/utils/colorGenerator';
+import { ConectarInstagramCard } from './ConectarInstagramCard';
 
 /**
  * "Mis resultados" — lo que importa para escalar NO es cuánto se publica,
@@ -18,11 +19,12 @@ import { withAlpha } from '@/utils/colorGenerator';
  * publicar (lo que todavía no es resultado, pero alimenta el mes que viene).
  */
 export function ContentResultsTab({
-  pieces, accent, onOpen,
+  pieces, accent, onOpen, clientId,
 }: {
   pieces: ContentPiece[];
   accent: string;
   onOpen: (piece: ContentPiece) => void;
+  clientId: string;
 }) {
   const [ref, setRef] = useState(new Date());
   const periodoActual = mesDe(ref);
@@ -99,7 +101,10 @@ export function ContentResultsTab({
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
-        <span className="text-[11px] text-text-muted">Los resultados se atribuyen al mes en que cada pieza se publicó</span>
+        <div className="flex items-center gap-3">
+          <span className="text-[11px] text-text-muted">Los resultados se atribuyen al mes en que cada pieza se publicó</span>
+          <ConectarInstagramCard clientId={clientId} accent={accent} />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

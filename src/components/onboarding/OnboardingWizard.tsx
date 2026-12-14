@@ -78,8 +78,16 @@ export function OnboardingWizard() {
     try {
       const brain = await generateBrainFromOnboarding(parsed.data);
       const client = buildClientFromOnboarding(parsed.data, brain);
-      addClient(client);
-      setCreatedClient(client);
+      // Hay que ESPERAR la escritura real antes de celebrar: si no se guardó
+      // (ej. la cuenta no tiene permiso de INSERT en `clients`), no podemos
+      // mostrar la animación de éxito ni navegar a un cliente que no existe.
+      const creado = await addClient(client);
+      if (!creado) {
+        setError('No se pudo guardar el cliente en la base de datos. Si no eres la dueña de la agencia, puede que tu cuenta no tenga permiso para crear clientes — pídele a ella que lo haga, o inténtalo de nuevo.');
+        setStage('idle');
+        return;
+      }
+      setCreatedClient(creado);
       // En vez de navegar directo, pasamos al selector de embudo. El cliente
       // ya está creado y persistido — si el usuario cierra ahora, lo
       // encuentra en /clients y puede elegir embudo después.

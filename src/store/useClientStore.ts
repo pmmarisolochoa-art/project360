@@ -28,7 +28,18 @@ interface ClientState {
   setHydrated: (v: boolean) => void;
   currentClientId: string | null;
   setCurrentClient: (id: string | null) => void;
-  addClient: (c: Client) => void;
+  /**
+   * Crea el cliente. Devuelve el cliente real guardado, o `null` si falló.
+   *
+   * A diferencia de las otras escrituras optimistas de este store, aquí SÍ
+   * hace falta esperar: lo llama el wizard de onboarding, que celebra con una
+   * animación de éxito y navega a `/client/<id>/...` apenas termina. Si eso
+   * pasa antes de confirmar la escritura (o solo se avisa con un toast que se
+   * puede no ver), el usuario cree que el cliente existe cuando nunca se
+   * guardó — bug real en producción (una cuenta de equipo sin permiso de
+   * INSERT completaba el wizard entero sin ningún aviso, 2026-12-07).
+   */
+  addClient: (c: Client) => Promise<Client | null>;
   /**
    * Mete en memoria clientes que YA quedaron guardados en Supabase.
    *
@@ -74,11 +85,14 @@ export const useClientStore = create<ClientState>((set, get) => ({
   setHydrated: (v) => set({ hydrated: v }),
   currentClientId: null,
   setCurrentClient: (id) => set({ currentClientId: id }),
-  addClient: (c) => {
+  addClient: async (c) => {
     const revertir = altaOptimista(() => get().clients, (clients) => set({ clients }), c);
-    void ClientsRepo.create(c).catch(
-      onWriteError('clients.create', 'No se pudo crear el cliente. Se quitó de la lista: vuelve a intentarlo.', revertir),
-    );
+    try {
+      return await ClientsRepo.create(c);
+    } catch (e) {
+      onWriteError('clients.create', 'No se pudo crear el cliente. Se quitó de la lista: vuelve a intentarlo.', revertir)(e);
+      return null;
+    }
   },
   registrarClientesGuardados: (cs) => {
     if (cs.length === 0) return;

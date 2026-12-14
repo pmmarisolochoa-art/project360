@@ -4,6 +4,22 @@
 
 ---
 
+## 2026-12-14 — Fix: onboarding celebraba éxito falso cuando el cliente no se guardaba
+
+Bug de producción del 07-dic (`informes/2026-12-07-bug-onboarding-cuenta-equipo.md`): el wizard de "Activación de Cerebro" llamaba `addClient(client)` sin esperar la escritura real a Supabase, y mostraba la animación de éxito + navegaba al cliente nuevo aunque la inserción hubiera fallado. Pasó con la cuenta de equipo Correa0923 — completó los 8 pasos, vio todo ✓, y el cliente nunca existió en la base.
+
+**Causa raíz confirmada, no es policy faltante:** revisadas las RLS de `clients` — por diseño, solo la dueña de la agencia puede crear clientes (única policy `clients_via_agency`, exclusiva a `owner_id`). El modelo de permisos está bien; faltaba que el wizard supiera que falló.
+
+**Fix:** `useClientStore.addClient` pasa de fire-and-forget a `async`, devuelve el cliente real guardado o `null`. `OnboardingWizard.finish()` espera ese resultado — si falla, error explícito ("puede que tu cuenta no tenga permiso... pídele a la dueña de la agencia") y se queda en el wizard en vez de navegar a un cliente fantasma. Verificado: typecheck, lint, `test:sesion` y `test:csv` (67/67) sin cambio de comportamiento en lo demás.
+
+---
+
+## 2026-12-01 — Roadmap: WhatsApp → tareas (feature futura, aún no se construye)
+
+Cuando el piloto de Ikigai pase sus criterios, Project360 hará la versión producto: WhatsApp Cloud API con un número-bot **1:1** (la Groups API de Meta admite máximo 8 participantes y exige OBA), las tablas `wa_*` y un webhook en `api/whatsapp/`. Diseño en `~/Desktop/CLAUDE/Cerebro_Central/Diseño_WhatsApp_Tareas.md` (sección 2).
+
+---
+
 ## 2026-12-01 — Ventas: calificación de etapa al crear un lead + "No contesta" NO se repite como etapa nueva
 
 **(1) Modal "Nuevo lead" gana el campo "Calificación".** Antes el lead se creaba siempre fijo en `nuevo`; ahora hay un desplegable con las 9 etapas del pipeline (`VentasModule.tsx`, componente `AddLeadModal`) y el lead entra directo a la columna del Kanban que corresponda. Útil para cargar leads que ya vienen de una etapa avanzada (ej. un lead viejo rescatado desde WhatsApp). Verificado en producción creando y borrando un lead real contra David Guerrero: con "Calificación" en No calificado cae en esa columna; con el default (Nuevo) sin tocar el campo, se comporta exactamente igual que antes.

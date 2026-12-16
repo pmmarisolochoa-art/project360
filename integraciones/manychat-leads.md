@@ -41,8 +41,9 @@ comenta/escribe/llena tu formulario de ManyChat):
      "nombre": "{{full_name}}",
      "telefono": "{{phone}}",
      "email": "{{email}}",
-     "fuente": "otro",
-     "external_id": "{{user_id}}"
+     "instagram": "{{ig_username}}",
+     "fuente": "dm",
+     "external_id": "ig:{{user_id}}"
    }
    ```
 
@@ -55,6 +56,7 @@ comenta/escribe/llena tu formulario de ManyChat):
 | `telefono` / `email` | no | lo que tu Flow haya recolectado |
 | `fuente` | no (default `otro`) | ponlo **fijo** según de dónde sale el Flow — no es una variable de ManyChat: `reel` si el Flow arranca de un comentario en Reel, `story` si es de una Story, `perfil` si es DM directo al perfil, `otro` si no aplica ninguno |
 | `external_id` | recomendado | **usa `{{user_id}}`** (el id del suscriptor en ManyChat) — así un reintento del Flow (p. ej. si el usuario vuelve a escribir la palabra clave) no crea un lead duplicado; la API es idempotente por este campo |
+| `instagram` | no | usuario de Instagram (insértalo con el botón de variables: "Instagram Username"); queda en el campo Instagram del lead |
 | `perfil_rol` | no | si tienes un Custom Field que captura quién es el comprador |
 
 ## 3. Probar

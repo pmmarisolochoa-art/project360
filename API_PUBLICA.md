@@ -447,6 +447,7 @@ de un visitante — expondría la llave.
   "fuente": "meta_ads",
   "perfil_rol": "Mamá",
   "external_id": "id del lead en tu plataforma",
+  "instagram": "camila.restrepo",
   "score": 85,
   "banda": "verde",
   "ruta": "sprint"
@@ -455,6 +456,8 @@ de un visitante — expondría la llave.
 
 Solo `client_id` y `nombre` son obligatorios. `fuente` acepta: `meta_ads`, `whatsapp`, `dm`,
 `reel`, `story`, `carrusel`, `perfil`, `referido`, `otro` (por defecto `otro`).
+`instagram` es el usuario sin "@" (si viene con "@" se le quita) y queda en el
+campo Instagram de la ficha del lead.
 
 `score`/`banda`/`ruta` son **texto/número libre**: si tu formulario califica
 leads con su propia escala (un score 0-100, una banda de colores, una ruta o

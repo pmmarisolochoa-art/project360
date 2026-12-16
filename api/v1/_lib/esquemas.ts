@@ -199,6 +199,8 @@ export const crearLead = z
     perfil_rol: texto(120).optional(),
     /** Id del contacto/lead en la plataforma externa (ManyChat, etc.) — idempotencia. */
     external_id: texto(120).optional(),
+    /** Usuario de Instagram, sin "@" (se guarda en el campo Instagram del lead). */
+    instagram: texto(100).optional().transform((v) => v?.replace(/^@+/, '').trim() || undefined),
     /**
      * Calificación del formulario externo — texto/número libre a propósito
      * (migración 050): cada cliente trae su propia escala, no se normaliza.

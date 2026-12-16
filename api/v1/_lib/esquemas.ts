@@ -183,7 +183,7 @@ export const cambiarEstado = z
  * que `ETIQUETAS`: no se copia el valor, se declara aquí una sola vez porque
  * la app y esta API son los dos únicos consumidores.
  */
-export const FUENTES_LEAD = ['meta_ads', 'reel', 'story', 'carrusel', 'perfil', 'referido', 'otro'] as const;
+export const FUENTES_LEAD = ['meta_ads', 'reel', 'story', 'carrusel', 'perfil', 'referido', 'whatsapp', 'dm', 'otro'] as const;
 
 export const crearLead = z
   .object({

@@ -453,7 +453,7 @@ de un visitante — expondría la llave.
 }
 ```
 
-Solo `client_id` y `nombre` son obligatorios. `fuente` acepta: `meta_ads`,
+Solo `client_id` y `nombre` son obligatorios. `fuente` acepta: `meta_ads`, `whatsapp`, `dm`,
 `reel`, `story`, `carrusel`, `perfil`, `referido`, `otro` (por defecto `otro`).
 
 `score`/`banda`/`ruta` son **texto/número libre**: si tu formulario califica

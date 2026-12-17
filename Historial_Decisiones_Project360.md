@@ -4,6 +4,46 @@
 
 ---
 
+## 2026-12-01 — ManyChat conectado a Ventas para Alejo Luengas: cierra el pendiente del 01-oct
+
+**Qué:** la founder configuró a mano, con guía paso a paso, la acción "Solicitud externa" (External Request, en español en su cuenta) dentro del Flow de ManyChat que responde a comentarios de Instagram de Alejo Luengas. Apunta al mismo endpoint genérico `POST /api/v1/leads` (documentado en `integraciones/manychat-leads.md`) con `client_id` fijo de Alejo, `nombre` y `external_id` por variable de ManyChat, y `fuente: "reel"`. **Cero código nuevo** — era 100% configuración, como estaba previsto desde el 01-oct.
+
+**Verificado con una prueba real, no supuesta:** "Send Test Request" devolvió `201 Created`, el lead apareció solo en Project360 → Ventas → Alejo Luengas → columna "Nuevo", y se confirmó por búsqueda antes de borrarlo (era un lead de prueba con el nombre de la founder, sin valor real).
+
+**Fricciones reales de la configuración, para la próxima vez que se repita con otro cliente:**
+- En la cuenta de ManyChat de Alejo, "External Request" NO aparece en el menú de acciones de primer nivel ni buscando por categoría "Automatización" — está anidado dentro de **"+ Acciones" → "Solicitud externa"**, y hay que entrar a ese submenú para encontrarla.
+- El campo `Authorization` necesita el prefijo **`Bearer ` (con espacio)** antes de la API key — pegar la key sola no alcanza, el endpoint la rechaza con 401 sin ese prefijo.
+- El botón de acceso rápido **"+ Añadir Full Contact Data"** (arriba del cuadro de Cuerpo) inserta una etiqueta de variable completa ANTES de la `{` de apertura si se hace clic ahí por error, rompiendo el JSON sin aviso claro de cuál es el problema real.
+- La "Vista previa" del cuerpo marca "JSON no válido / variables no definidas" mientras el campo **"Contacto para pruebas"** (arriba a la derecha del editor) esté vacío — no es un error del JSON en sí, es que no hay a quién resolverle las variables. Elegir cualquier contacto ahí resuelve el aviso.
+- `{{full_name}}` (Nombre completo) llega solo del perfil de Instagram, sin pedirlo en el Flow. `{{phone}}` si no se pregunta en ningún paso del Flow queda vacío — está bien así, es opcional.
+
+**Cierra el pendiente** anotado el 2026-10-01 ("ManyChat pendiente de conectar") y el de la entrada del 2026-12-16 ("Configurar el External Request de ManyChat para Instagram").
+
+---
+
+## 2026-12-16 — Leads de WhatsApp de Alejo entran solos a Ventas (tarea programada diaria)
+
+**Qué:** cada día a las 8 am, la tarea programada `alejo-whatsapp-leads` (`~/.claude/scheduled-tasks/alejo-whatsapp-leads/SKILL.md`) revisa el WhatsApp Business de Alejo y crea en Project360 un lead por cada número nuevo que escribió. El WhatsApp está vinculado en un perfil de Chrome aparte, con la extensión Claude in Chrome. Los leads llegan por `POST /api/v1/leads` con `fuente: "whatsapp"` y `external_id: "wa:<dígitos>"`, que hace la carga idempotente. La primera carga (ventana de 7 días) metió 68 leads sin errores.
+
+**Por qué esta opción (la C):** Instagram ya pasa por ManyChat (opción A: External Request a `/api/v1/leads` con `fuente: "dm"`, la configura la founder). Para WhatsApp se descartó la API oficial de Meta (opción B) por costo y por la migración del número. La C funciona sin código nuevo y Alejo autorizó que se lean sus chats.
+
+**Reglas:**
+- Solo lectura y **sin abrir chats**, para no marcar nada como leído en el celular de Alejo.
+- Es lead todo número o @usuario nuevo. Un contacto guardado solo cuenta como lead si tiene alguna de las etiquetas NUEVO, RAYO, CALIFICADO o AGENDADO; si no, va a "Por revisar".
+- Sin tope de leads por corrida.
+- La API key (`write:leads`) está en `~/.config/project360/alejo-leads.env` (chmod 600, fuera de los repos). El estado está en `alejo-leads-estado.json`, en la misma carpeta.
+
+**Código:** commit 5713612. `FUENTES_LEAD` de la API ahora acepta `whatsapp` y `dm`; la base ya los permitía desde la migración 059.
+
+**El paso a agendado** lo hace el webhook de Calendly, que ya existía: busca el lead por teléfono normalizado y lo pasa a "Cita agendada".
+
+**Pendientes:**
+- Que el formulario de Calendly de Alejo pida el número de WhatsApp; sin eso, la reserva crea un lead aparte.
+- Revisar los 3 leads con la etiqueta AGENDADO. Confirmar si +57 300 4534368 es un chat de prueba.
+- Configurar el External Request de ManyChat para Instagram.
+
+---
+
 ## 2026-12-14 — Fix: onboarding celebraba éxito falso cuando el cliente no se guardaba
 
 Bug de producción del 07-dic (`informes/2026-12-07-bug-onboarding-cuenta-equipo.md`): el wizard de "Activación de Cerebro" llamaba `addClient(client)` sin esperar la escritura real a Supabase, y mostraba la animación de éxito + navegaba al cliente nuevo aunque la inserción hubiera fallado. Pasó con la cuenta de equipo Correa0923 — completó los 8 pasos, vio todo ✓, y el cliente nunca existió en la base.
@@ -27,6 +67,41 @@ Cuando el piloto de Ikigai pase sus criterios, Project360 hará la versión prod
 **(2) "No contesta" vuelve a pedirse — y se reconfirma la decisión del 21-oct-2026: NO se agrega como etapa nueva del Kanban.** Las etapas del pipeline son fijas a propósito (permiten comparar el embudo entre clientes). La founder confirmó usar lo que ya existe: la cajita **"Sin respuesta (+5D)"** en KPIs de Ventas, que filtra el Kanban por leads con más de 5 días sin contacto, sin tocar la base de datos. No hubo cambio de código en este punto — solo se repasó dónde está la función ya construida.
 
 **(3) Higiene de ramas en caliente:** mientras se trabajaba este cambio, otra terminal pusheó el PR de la PWA (ver 16-nov abajo) a `main`. `git fetch`+`pull` trajo un conflicto de merge en este mismo archivo (dos entradas legítimas, solo desordenadas cronológicamente por el merge) — resuelto a mano conservando ambas, typecheck+build corridos de nuevo antes de pushear.
+
+## 2026-11-23 — Módulo Finanzas construido, en producción, verificado con datos reales (3 commits)
+
+**Qué:** el cajón Finanzas (hasta hoy un placeholder) tiene módulo real: un registro de gastos por cliente+mes (`finanzas_mensual`, migración 065 — tabla + policies `is_client_member`/`is_client_editor`, corrida y verificada en prod) con margen y cumplimiento de meta. **Los ingresos NO se capturan a mano** — se derivan en vivo de los leads ganados de Ventas (mismo criterio de fecha de pago con respaldo en `updatedAt` que ya usa Cash collected; decisión de la founder: "tomar de base los que se registran en ventas cuando el lead está en la columna de ganado").
+
+**Decisión consciente de alcance:** `ClientMetricsSnapshot` (los campos viejos `invertedThisMonth`/`salesCount`/`revenueAccumulated`/`monthlyRevenueTarget`) se dejó intacto — se usa en 7 archivos, incluidos los 3 reportes PDF y Modo Reunión. Migrarlos a Finanzas de un tirón arriesgaba romper reportes ya en producción; queda como sesión aparte.
+
+**Tres bugs reales encontrados verificando en navegador** (ninguno lo veía typecheck/build):
+1. `FinanzasRepo.listByClientIds` lanzaba error si la tabla no existía todavía (la migración aún no estaba corrida) — tumbaba TODO el `Promise.all` del bootstrap y el dashboard mostraba "0 clientes" (nada se borró, era de pantalla, pero el síntoma es grave). Arreglado: nunca lanza, degrada a lista vacía con aviso.
+2. Selector de Zustand (`byClient()`) armaba un array nuevo en cada llamada → loop infinito de renders. Arreglado filtrando el array crudo con `useMemo`, igual que el resto de los módulos.
+3. **Condición de carrera real** al guardar varios campos de un mes nuevo en ráfaga: el primer campo dispara un `insert`; si los siguientes mandan su `update` antes de que ese `insert` termine en Supabase, el `update` no encuentra la fila, no da error, y el dato se pierde en silencio (visto en vivo: "Meta de ingresos" y "Notas" volvían vacíos al recargar aunque "Inversión en ads" sí quedaba). Arreglado encolando las escrituras de red por cliente+mes. Un cuarto hallazgo relacionado (`MesEditor` no se enteraba del registro real porque la hidratación de Supabase llega después del primer render) se corrigió metiendo el id del registro en la `key` del componente.
+
+**Migración 065 corrida directo en prod con `supabase db query --linked -f`** (no `supabase db push`, decisión ya documentada antes por el desajuste de nombres de migración vs. el tracking del CLI). El primer push también rompió el CI de GitHub Actions (`pruebas/bootstrap-sesion.mjs` mockea los repos a mano y no conocía `FinanzasRepo`) — corregido en un commit aparte; Vercel nunca falló, fue un workflow separado.
+
+**Verificado contra producción real:** escribir los 4 campos, recargar, confirmar en la tabla de Supabase que persisten — y limpiado el registro de prueba después (David Guerrero queda en $0 real, sin dato falso en su historial).
+
+Commits: `75e6a28` (feat), `0e67329` (fix ci), `abca5e4` (fix race condition + remount).
+
+---
+
+## 2026-11-30/14-dic — Contenidos: vista "Piezas" + arranca la conexión con Meta (Fase 1 verificada, Fase 2 sin pushear)
+
+**(1) Vista "Piezas"** (commit `ceac6e3`): la founder revisó una referencia externa y confirmó que faltaba el nivel de detalle por pieza individual — el agregado mensual de "Resultados" no dice CUÁL pieza funcionó. Grilla nueva: piezas publicadas, filtro por formato, orden por Recientes/Más DM/Más eficaces (leads calificados por cada 1.000 de alcance, no el total absoluto — para que una pieza chica que sí convirtió no quede enterrada bajo una de puro alcance)/Más alcance. `resultadosDePieza()`/`alcanceTotalPieza()` se extraen a `utils/contentResultados.ts` para no duplicar la lógica del panel de métricas.
+
+**(2) `.env.example` corregido** (commit `3020fd8`): `META_GRAPH_API_TOKEN` nunca existió en el código (grep lo confirmó) — se documentan las variables reales en uso.
+
+**(3) Arranca la Fase 1 de conectar Meta (orgánico) — completada y verificada con datos reales.** Guiada paso a paso por captura de pantalla (la founder operando el panel de Meta, Claude indicando qué clic dar): app "Project360 Métricas" creada, caso de uso "Instagram API" con login unificado, redirect URI registrada, cuenta de prueba (`marisolochoaemprende`) agregada como Evaluador de Instagram, token generado. **Primer intento de leer insights falló** (`instagram_manage_insights` no estaba en el token) — el permiso SÍ estaba en la configuración, solo había que regenerar el token para que lo incluyera. Segundo intento: **confirmado contra la API real** — alcance 141, 12 me gusta de un Reel real de la founder.
+
+**(4) Fase 2 construida — código escrito, migración en prod, SIN pushear ni probar de punta a punta.** Migración 068 (`meta_instagram_connections`, mismo patrón sin RLS que `meta_lead_pages`), `api/meta/oauth/callback.ts` (intercambia code→token corto→token largo de 60 días, vía el dominio `graph.instagram.com`/`api.instagram.com` de "Instagram Login", no el flujo clásico de Facebook Login), `api/meta/instagram-status.ts`, y el botón `ConectarInstagramCard.tsx` en la pestaña Resultados. **Escrito contra documentación, no contra un clic real** — avisado explícitamente en el commit. Falta: variables `META_APP_ID`/`VITE_META_APP_ID`/`META_APP_SECRET` en Vercel, pushear, y probar el flujo completo.
+
+**(5) Lo que bloquea que un cliente cualquiera pueda conectar su Instagram (no solo cuentas agregadas a mano como Evaluador):** enviar la app a Revisión de Meta, que pide Verificación de Negocio completa + una Política de Privacidad **pública** (no existe todavía — decidir dónde se publica) + un video del flujo real funcionando (no se puede grabar hasta probar la Fase 2).
+
+**Sesión cerrada sin pushear el último commit** a propósito — se recomendó abrir conversación nueva para la prueba real del botón y los pendientes de revisión, dado el tamaño de contexto acumulado.
+
+---
 
 ## 2026-11-24/27 — Contenidos: medir por RESULTADOS (no cantidad) + atribución automática por ManyChat + formato de contenido ensayado y aparcado
 

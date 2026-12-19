@@ -6,14 +6,12 @@
  * `state` = el id del cliente de Project360 al que se va a asociar esta
  * cuenta de Instagram).
  *
- * Flujo (API de Instagram con Instagram Login — dominio `instagram.com`, NO
- * `facebook.com`, porque el caso de uso de la app es "Instagram API" con
- * login unificado, no Facebook Login clásico):
- *   1. `code` → token de corta duración: POST api.instagram.com/oauth/access_token
- *   2. Token corto → token de LARGA duración (60 días): GET graph.instagram.com/access_token
- *   3. Con el token largo, `GET graph.instagram.com/me` da el id + username
- *      de la cuenta de Instagram — el mismo que se usa luego para pedir
- *      insights de sus publicaciones.
+ * Flujo (API de Instagram con LOGIN UNIFICADO — el mismo que abre el botón:
+ * facebook.com/dialog/oauth + config_id; corregido el 19-dic-2026, antes
+ * canjeaba por el camino de "Instagram Login", que es otro producto):
+ *   1. `code` → token: GET graph.facebook.com/oauth/access_token (App ID/secret de Meta)
+ *   2. GET graph.facebook.com/me/assigned_instagram_accounts → id de la cuenta de IG
+ *   3. GET graph.facebook.com/{ig-id}?fields=username (solo para mostrar)
  *   4. Se guarda en `meta_instagram_connections` (service role, sin RLS
  *      expuesta) y se redirige de vuelta a la pestaña Resultados del cliente.
  *
@@ -38,6 +36,7 @@ import { createClient } from '@supabase/supabase-js';
 export const config = { runtime: 'edge' };
 
 const REDIRECT_URI = 'https://project360-pearl.vercel.app/api/meta/oauth/callback';
+const GRAPH_VERSION = 'v21.0';
 
 export default async function handler(req: Request): Promise<Response> {
   const url = new URL(req.url);
@@ -57,41 +56,47 @@ export default async function handler(req: Request): Promise<Response> {
   if (!appId || !appSecret) return texto('Falta META_APP_ID (o VITE_META_APP_ID) / META_APP_SECRET en el servidor.', 503);
 
   try {
-    // 1. Code → token corto
-    const form = new URLSearchParams({
-      client_id: appId,
-      client_secret: appSecret,
-      grant_type: 'authorization_code',
-      redirect_uri: REDIRECT_URI,
-      code,
-    });
-    const corteRes = await fetch('https://api.instagram.com/oauth/access_token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: form,
-    });
-    const corto = await corteRes.json();
-    if (!corteRes.ok || !corto.access_token) {
-      console.error('[meta-oauth] fallo intercambiando code', corto);
+    // 19-dic-2026: corregido a "Instagram API con login unificado". El botón
+    // (ConectarInstagramCard) abre facebook.com/dialog/oauth con config_id, y
+    // ese `code` SOLO se canjea en graph.facebook.com con el App ID/secret de
+    // Meta — la versión anterior lo canjeaba en api.instagram.com (producto
+    // "Instagram Login", otro distinto) y habría fallado en el primer clic.
+    // Doc: developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/authentication
+    // Los datos (insights, publicar) también van por graph.facebook.com.
+
+    // 1. Code → token (usuario del sistema de integración; su vencimiento
+    //    depende de la configuración de login, por eso expires_in es opcional)
+    const tokenUrl = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token`);
+    tokenUrl.searchParams.set('client_id', appId);
+    tokenUrl.searchParams.set('client_secret', appSecret);
+    tokenUrl.searchParams.set('redirect_uri', REDIRECT_URI);
+    tokenUrl.searchParams.set('code', code);
+    const tokenRes = await fetch(tokenUrl);
+    const tok = await tokenRes.json();
+    if (!tokenRes.ok || !tok.access_token) {
+      console.error('[meta-oauth] fallo intercambiando code', tok);
       return volver(clientId, 'error', 'No se pudo intercambiar el código de autorización.');
     }
 
-    // 2. Token corto → token largo (60 días)
-    const largoUrl = `https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=${encodeURIComponent(appSecret)}&access_token=${encodeURIComponent(corto.access_token)}`;
-    const largoRes = await fetch(largoUrl);
-    const largo = await largoRes.json();
-    if (!largoRes.ok || !largo.access_token) {
-      console.error('[meta-oauth] fallo generando token largo', largo);
-      return volver(clientId, 'error', 'No se pudo generar el token de larga duración.');
+    // 2. Cuenta de Instagram asignada (en login unificado /me es el usuario
+    //    del sistema, no la cuenta de Instagram)
+    const cuentasRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me/assigned_instagram_accounts?access_token=${encodeURIComponent(tok.access_token)}`);
+    const cuentas = await cuentasRes.json();
+    const igId: string | undefined = cuentas?.data?.[0]?.id;
+    if (!cuentasRes.ok || !igId) {
+      console.error('[meta-oauth] sin cuenta de Instagram asignada', cuentas);
+      return volver(clientId, 'error', 'Se autorizó, pero Meta no devolvió ninguna cuenta de Instagram.');
+    }
+    if ((cuentas.data?.length ?? 0) > 1) {
+      console.warn('[meta-oauth] varias cuentas asignadas, se toma la primera', cuentas.data);
     }
 
-    // 3. Perfil de la cuenta conectada
-    const perfilRes = await fetch(`https://graph.instagram.com/v21.0/me?fields=id,username&access_token=${encodeURIComponent(largo.access_token)}`);
-    const perfil = await perfilRes.json();
-    if (!perfilRes.ok || !perfil.id) {
-      console.error('[meta-oauth] fallo leyendo perfil', perfil);
-      return volver(clientId, 'error', 'Se autorizó, pero no se pudo leer el perfil de Instagram.');
-    }
+    // 3. Username (solo para mostrar)
+    const perfilRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${igId}?fields=id,username&access_token=${encodeURIComponent(tok.access_token)}`);
+    const perfilJson = await perfilRes.json();
+    if (!perfilRes.ok) console.warn('[meta-oauth] no se pudo leer username', perfilJson);
+    const perfil = { id: igId, username: (perfilJson?.username as string | undefined) ?? cuentas.data[0].username };
+    const largo = { access_token: tok.access_token as string, expires_in: tok.expires_in as number | undefined };
 
     // 4. Guardar la conexión
     const supaUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -99,7 +104,9 @@ export default async function handler(req: Request): Promise<Response> {
     if (!supaUrl || !serviceKey) return texto('Falta configuración de Supabase.', 500);
     const admin = createClient(supaUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
-    const expiresAt = new Date(Date.now() + (Number(largo.expires_in ?? 5184000) * 1000)).toISOString();
+    const expiresAt = largo.expires_in
+      ? new Date(Date.now() + Number(largo.expires_in) * 1000).toISOString()
+      : null;
     const { error: dbError } = await admin.from('meta_instagram_connections').upsert({
       client_id: clientId,
       ig_business_id: perfil.id,

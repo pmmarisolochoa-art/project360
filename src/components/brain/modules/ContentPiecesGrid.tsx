@@ -105,7 +105,7 @@ export function ContentPiecesGrid({
       {filas.length === 0 ? (
         <div className="text-center text-text-muted text-sm py-12">Ninguna pieza publicada todavía{formato ? ` en ${FORMAT_LABEL[formato]}` : ''}.</div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
           {filas.map(({ piece, resultados, alcance }) => (
             <PiezaCard key={piece.id} piece={piece} resultados={resultados} alcance={alcance} accent={accent} onOpen={() => onOpen(piece)} />
           ))}
@@ -159,8 +159,11 @@ const ES_VIDEO = /\.(mp4|mov|m4v|webm)(\?|$)/i;
  * Miniatura de la pieza y su video, que se reproduce dentro de la misma
  * tarjeta (founder, 20-dic-2026). Orden de fuentes:
  *  1. Archivo de Instagram (igMediaUrl) → <video> nativo.
- *  2. Sin archivo (Meta no lo entrega en reels con música con derechos) →
- *     reproductor embebido oficial de Instagram por el permalink.
+ *  2. Video sin archivo (Meta no lo entrega en reels con música con
+ *     derechos) → se abre en Instagram. Su reproductor embebido tampoco los
+ *     reproduce aquí: muestra "Watch on Instagram" (medido el 20-dic-2026),
+ *     así que se dice la verdad en vez de mostrar un reproductor que no
+ *     reproduce. Carruseles e imágenes → embebido de Instagram.
  *  3. Pieza sin Instagram con archivo final subido a la app (mediaUrls).
  * Los enlaces de Instagram caducan en días; la sincronización los renueva.
  */
@@ -171,9 +174,11 @@ function PiezaMedia({ piece }: { piece: ContentPiece }) {
   const subido = piece.mediaUrls?.[0];
   const video = piece.igMediaUrl ?? (subido && ES_VIDEO.test(subido) ? subido : undefined);
   const miniatura = piece.igThumbnailUrl ?? (subido && !ES_VIDEO.test(subido) ? subido : undefined);
-  const embed = piece.permalink ? `${piece.permalink.replace(/\/?$/, '/')}embed/` : undefined;
-  const puedeReproducir = Boolean(video || embed);
   const esVideo = piece.igMediaType ? piece.igMediaType === 'VIDEO' : Boolean(video) || ['reel', 'video', 'short', 'story'].includes(piece.format);
+  // El embebido solo sirve para lo que no es video (carrusel / imagen).
+  const embed = piece.permalink && !esVideo ? `${piece.permalink.replace(/\/?$/, '/')}embed/` : undefined;
+  const soloEnInstagram = esVideo && !video && Boolean(piece.permalink);
+  const puedeReproducir = Boolean(video || embed);
 
   const badges = (
     <div className="absolute top-0 inset-x-0 flex items-center justify-between px-3 py-2 pointer-events-none">
@@ -197,10 +202,18 @@ function PiezaMedia({ piece }: { piece: ContentPiece }) {
             autoPlay
             playsInline
             className="absolute inset-0 h-full w-full object-contain"
-            onError={() => { if (embed) setRota(true); }}
+            onError={() => setRota(true)}
           />
         ) : null}
-        {(!video || rota) && embed ? (
+        {video && rota ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black text-white text-center px-6">
+            <span className="text-[12px]">El enlace del video venció. Se renueva solo en la próxima actualización.</span>
+            {piece.permalink ? (
+              <a href={piece.permalink} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold underline">Verlo en Instagram</a>
+            ) : null}
+          </div>
+        ) : null}
+        {!video && embed ? (
           <iframe
             src={embed}
             title={piece.title || 'Publicación de Instagram'}
@@ -241,6 +254,22 @@ function PiezaMedia({ piece }: { piece: ContentPiece }) {
         </div>
       )}
       {badges}
+      {soloEnInstagram ? (
+        <a
+          href={piece.permalink}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="Meta no permite reproducir este reel fuera de Instagram (tiene música con derechos)"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/0 group-hover:bg-black/20 transition-colors"
+        >
+          <span className="h-12 w-12 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-sm group-hover:scale-105 transition-transform">
+            <Play className="h-5 w-5 ml-0.5" fill="currentColor" />
+          </span>
+          <span className="text-[10px] font-semibold px-2 py-1 rounded-full bg-black/60 text-white backdrop-blur-sm text-center leading-tight">
+            Se ve en Instagram<br />(música con derechos)
+          </span>
+        </a>
+      ) : null}
       {puedeReproducir ? (
         <button
           onClick={() => setReproduciendo(true)}
@@ -252,7 +281,7 @@ function PiezaMedia({ piece }: { piece: ContentPiece }) {
           </span>
         </button>
       ) : null}
-      {piece.permalink ? (
+      {piece.permalink && !soloEnInstagram ? (
         <a
           href={piece.permalink}
           target="_blank"

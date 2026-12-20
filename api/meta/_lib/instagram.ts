@@ -148,17 +148,69 @@ export async function guardarMetricas(admin: SupabaseClient, pieceId: string, m:
   if (error) throw new Error(`No se pudieron guardar las métricas: ${error.message}`);
 }
 
-export interface ResultadoSync { piezas: number; errores: string[] }
+export interface ResultadoSync { piezas: number; importadas: number; errores: string[] }
+
+const FORMATO_DE_MEDIA = (m: MediaIG): string =>
+  m.productType === 'REELS' ? 'reel'
+    : m.productType === 'STORY' ? 'story'
+    : m.mediaType === 'CAROUSEL_ALBUM' ? 'carousel'
+    : m.mediaType === 'VIDEO' ? 'video'
+    : 'post';
+
+function tituloDeCaption(caption: string | null, fecha: string): string {
+  const primera = (caption ?? '').split('\n').map((l) => l.trim()).find((l) => l.length > 0) ?? '';
+  if (primera) return primera.length > 80 ? `${primera.slice(0, 77)}…` : primera;
+  return `Publicación del ${fecha.slice(0, 10)}`;
+}
+
+/**
+ * Trae como piezas las publicaciones de Instagram que aún no están en la app
+ * (20-dic-2026, pedido de la founder: "no veo ninguna publicación de
+ * diciembre"). Sin esto, Resultados solo contaba lo que alguien vinculaba a
+ * mano. Idempotente: el índice único (client_id, ig_media_id) impide duplicar.
+ */
+export async function importarPublicaciones(admin: SupabaseClient, clientId: string, c: Conexion, limite = 50): Promise<number> {
+  const media = await listarMedia(c, limite);
+  const { data: existentes } = await admin.from('content_pieces').select('ig_media_id')
+    .eq('client_id', clientId).not('ig_media_id', 'is', null);
+  const ya = new Set((existentes ?? []).map((p) => p.ig_media_id));
+  const nuevas = media.filter((m) => !ya.has(m.id)).map((m) => ({
+    client_id: clientId,
+    title: tituloDeCaption(m.caption, m.timestamp),
+    platform: 'instagram',
+    format: FORMATO_DE_MEDIA(m),
+    copy_text: '',
+    caption: m.caption,
+    status: 'published',
+    approval: 'approved',
+    has_lead_magnet: false,
+    publish_date: m.timestamp,
+    ig_media_id: m.id,
+    permalink: m.permalink,
+    published_via: 'manual',
+    created_by: 'Importado de Instagram',
+  }));
+  if (!nuevas.length) return 0;
+  const { error } = await admin.from('content_pieces').insert(nuevas);
+  if (error) throw new Error(`No se pudieron importar las publicaciones: ${error.message}`);
+  return nuevas.length;
+}
 
 /** Sincroniza todas las piezas vinculadas de un cliente (o solo una). */
 export async function sincronizarCliente(admin: SupabaseClient, clientId: string, soloPieceId?: string): Promise<ResultadoSync> {
   const c = await getConexion(admin, clientId);
   if (!c) throw new Error('Este cliente no tiene Instagram conectado.');
+  let importadas = 0;
+  const erroresImport: string[] = [];
+  if (!soloPieceId) {
+    try { importadas = await importarPublicaciones(admin, clientId, c); }
+    catch (e) { erroresImport.push((e as Error).message); }
+  }
   let q = admin.from('content_pieces').select('id, title, ig_media_id').eq('client_id', clientId).not('ig_media_id', 'is', null);
   if (soloPieceId) q = q.eq('id', soloPieceId);
   const { data: piezas, error } = await q;
   if (error) throw new Error(error.message);
-  const errores: string[] = [];
+  const errores: string[] = [...erroresImport];
   let ok = 0;
   for (const p of piezas ?? []) {
     try {
@@ -172,7 +224,7 @@ export async function sincronizarCliente(admin: SupabaseClient, clientId: string
     last_sync_at: new Date().toISOString(),
     last_sync_error: errores.length ? errores.slice(0, 5).join(' | ').slice(0, 900) : null,
   }).eq('client_id', clientId);
-  return { piezas: ok, errores };
+  return { piezas: ok, importadas, errores };
 }
 
 // ── Publicar ──

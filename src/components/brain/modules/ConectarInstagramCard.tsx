@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Instagram, CheckCircle2, RefreshCw, Loader2, AlertTriangle } from 'lucide-react';
 import { InstagramApi } from '@/services/instagramApi';
-import { ContentMetricsRepo } from '@/services/repositories';
+import { ContentMetricsRepo, ContentRepo } from '@/services/repositories';
 import { useContentStore } from '@/store/useContentStore';
 import { useContentMetricsStore } from '@/store/useContentMetricsStore';
 import { supabase } from '@/services/supabase';
@@ -89,21 +89,39 @@ export function ConectarInstagramCard({ clientId, accent }: { clientId: string; 
   };
 
   /** "Actualizar ahora": trae las métricas de todas las piezas vinculadas del cliente. */
-  const actualizar = async () => {
+  const actualizar = async (silencioso = false) => {
     setSincronizando(true);
     try {
       const r = await InstagramApi.sincronizar(clientId);
-      const ids = useContentStore.getState().pieces.filter((p) => p.clientId === clientId && p.igMediaId).map((p) => p.id);
+      // Trae las piezas (incluidas las publicaciones recién importadas) y sus métricas.
+      const piezas = await ContentRepo.listByClient(clientId);
+      const store = useContentStore.getState();
+      store.addMany(piezas);
+      for (const p of piezas) store.replaceLocal(p);
+      const ids = piezas.filter((p) => p.igMediaId).map((p) => p.id);
       replaceMetrics(ids, await ContentMetricsRepo.listByPieceIds(ids));
       setEstado((e) => (e ? { ...e, lastSyncAt: new Date().toISOString(), lastSyncError: r.errores[0] ?? null } : e));
-      if (r.errores.length) toast.error(`Se actualizaron ${r.piezas}; con error: ${r.errores[0]}`);
-      else toast.success(r.piezas ? `Métricas de ${r.piezas} pieza(s) actualizadas` : 'No hay piezas vinculadas a publicaciones todavía.');
+      if (r.errores.length) toast.error(`Instagram: ${r.errores[0]}`);
+      else if (!silencioso || r.importadas) {
+        toast.success(r.importadas
+          ? `${r.importadas} publicación(es) nuevas traídas de Instagram · métricas de ${r.piezas} pieza(s) al día`
+          : `Métricas de ${r.piezas} pieza(s) actualizadas`);
+      }
     } catch (e) {
-      toast.error((e as Error).message);
+      if (!silencioso) toast.error((e as Error).message);
     } finally {
       setSincronizando(false);
     }
   };
+
+  // Se gestiona solo: al abrir Contenido, si la última actualización tiene más
+  // de 6 horas (o nunca hubo), trae publicaciones y métricas sin pedir clic.
+  useEffect(() => {
+    if (!estado?.connected) return;
+    const ultima = estado.lastSyncAt ? new Date(estado.lastSyncAt).getTime() : 0;
+    if (Date.now() - ultima > 6 * 3600 * 1000) void actualizar(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estado?.connected]);
 
   if (loading) return null;
 

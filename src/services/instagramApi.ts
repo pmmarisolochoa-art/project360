@@ -35,7 +35,7 @@ export const InstagramApi = {
   media: (clientId: string) => llamar<{ media: MediaIG[] }>('GET', `/api/meta/instagram?clientId=${encodeURIComponent(clientId)}`),
   vincular: (pieceId: string, igMediaId: string) => llamar<{ ok: true; permalink: string; errores: string[] }>('POST', '/api/meta/instagram', { accion: 'vincular', pieceId, igMediaId }),
   desvincular: (pieceId: string) => llamar<{ ok: true }>('POST', '/api/meta/instagram', { accion: 'desvincular', pieceId }),
-  sincronizar: (clientId: string, pieceId?: string) => llamar<{ piezas: number; errores: string[] }>('POST', '/api/meta/instagram', { accion: 'sincronizar', clientId, pieceId }),
+  sincronizar: (clientId: string, pieceId?: string) => llamar<{ piezas: number; importadas: number; errores: string[] }>('POST', '/api/meta/instagram', { accion: 'sincronizar', clientId, pieceId }),
   publicar: (pieceId: string) => llamar<{ estado: 'publicada' | 'procesando'; permalink?: string }>('POST', '/api/meta/instagram', { accion: 'publicar', pieceId }),
 };
 

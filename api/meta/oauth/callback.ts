@@ -75,7 +75,9 @@ export default async function handler(req: Request): Promise<Response> {
     const tok = await tokenRes.json();
     if (!tokenRes.ok || !tok.access_token) {
       console.error('[meta-oauth] fallo intercambiando code', tok);
-      return volver(clientId, 'error', 'No se pudo intercambiar el código de autorización.');
+      // El motivo de Meta (sin tokens) va al aviso: sin él no se puede diagnosticar.
+      const motivo = String(tok?.error?.message ?? tok?.error_message ?? tok?.error ?? '').slice(0, 200);
+      return volver(clientId, 'error', `No se pudo intercambiar el código de autorización. Meta dice: ${motivo || 'sin detalle'}`);
     }
 
     // 2. Cuenta de Instagram asignada (en login unificado /me es el usuario

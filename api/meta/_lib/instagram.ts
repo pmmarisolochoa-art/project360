@@ -99,7 +99,7 @@ function columnasMedio(m: Pick<MediaIG, 'thumbnail' | 'mediaUrl' | 'mediaType'>)
 const METRICAS: Record<string, string[]> = {
   REELS: ['reach', 'views', 'likes', 'comments', 'shares', 'saved', 'ig_reels_avg_watch_time'],
   FEED: ['reach', 'views', 'likes', 'comments', 'shares', 'saved', 'profile_visits', 'follows'],
-  STORY: ['reach', 'views', 'replies'],
+  STORY: ['reach', 'views', 'replies', 'shares', 'follows', 'profile_visits'],
 };
 
 function valor(item: any): number | undefined {
@@ -212,6 +212,104 @@ export async function importarPublicaciones(
   return nuevas.length;
 }
 
+// ── Historias ──
+
+/**
+ * Captura las historias activas (20-dic-2026, "no está mostrando las
+ * historias"). Meta NO las devuelve en /media y solo las entrega por
+ * /stories mientras viven (24 h): pasada esa ventana no hay forma de pedir ni
+ * la historia ni sus métricas. Por eso corre cada 10 min desde el pg_cron de
+ * Supabase y no solo una vez al día.
+ *
+ * - Una pieza por historia (formato 'story'), idempotente por ig_media_id.
+ * - La miniatura se COPIA al almacenamiento de la app: el enlace de Instagram
+ *   muere a los pocos días y la historia ya no existe allá. El video no se
+ *   copia (cuesta espacio); se reproduce mientras Meta lo entregue.
+ * - Las métricas se reescriben en cada pasada: la última lectura antes de que
+ *   expire es la que queda.
+ */
+export async function capturarHistorias(
+  admin: SupabaseClient, clientId: string, c: Conexion,
+): Promise<{ activas: number; nuevas: number }> {
+  const j = await graph(`${c.igId}/stories`, c.token, {
+    fields: 'id,caption,media_type,permalink,timestamp,thumbnail_url,media_url',
+  });
+  const activas: any[] = j.data ?? [];
+  if (!activas.length) return { activas: 0, nuevas: 0 };
+
+  const { data: existentes } = await admin.from('content_pieces').select('id, ig_media_id, ig_thumbnail_url')
+    .eq('client_id', clientId).in('ig_media_id', activas.map((h) => h.id));
+  const porMedia = new Map((existentes ?? []).map((e) => [e.ig_media_id as string, e]));
+  let nuevas = 0;
+
+  for (const h of activas) {
+    const miniaturaIG: string | null = h.thumbnail_url ?? (h.media_type !== 'VIDEO' ? h.media_url : null) ?? null;
+    let fila = porMedia.get(h.id);
+    if (!fila) {
+      const hora = new Date(h.timestamp).toLocaleString('es-CO', {
+        timeZone: 'America/Bogota', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+      });
+      const { data, error } = await admin.from('content_pieces').insert({
+        client_id: clientId,
+        title: h.caption?.trim() ? tituloDeCaption(h.caption, h.timestamp) : `Historia · ${hora}`,
+        platform: 'instagram',
+        format: 'story',
+        copy_text: '',
+        caption: h.caption ?? null,
+        status: 'published',
+        approval: 'approved',
+        has_lead_magnet: false,
+        publish_date: h.timestamp,
+        ig_media_id: h.id,
+        permalink: h.permalink ?? null,
+        published_via: 'manual',
+        created_by: 'Importado de Instagram',
+        ig_media_type: h.media_type,
+        ig_media_url: h.media_type === 'VIDEO' ? h.media_url ?? null : null,
+        ig_thumbnail_url: miniaturaIG,
+        ig_media_refreshed_at: new Date().toISOString(),
+      }).select('id, ig_media_id, ig_thumbnail_url').single();
+      if (error) {
+        if (error.code === '23505') continue; // la capturó otra pasada al mismo tiempo
+        throw new Error(error.message);
+      }
+      fila = data;
+      nuevas++;
+    }
+
+    // Copia permanente de la miniatura (una sola vez).
+    const yaArchivada = typeof fila.ig_thumbnail_url === 'string' && fila.ig_thumbnail_url.includes('/client-assets/');
+    const cambios: Record<string, unknown> = {
+      ig_media_url: h.media_type === 'VIDEO' ? h.media_url ?? null : null,
+      ig_media_refreshed_at: new Date().toISOString(),
+    };
+    if (!yaArchivada && miniaturaIG) {
+      const archivada = await archivarImagen(admin, clientId, h.id, miniaturaIG);
+      cambios.ig_thumbnail_url = archivada ?? miniaturaIG;
+    }
+    await admin.from('content_pieces').update(cambios).eq('id', fila.id);
+
+    try { await guardarMetricas(admin, fila.id, await leerMetricas(c, h.id)); }
+    catch { /* una historia recién subida puede no tener métricas aún */ }
+  }
+  return { activas: activas.length, nuevas };
+}
+
+async function archivarImagen(admin: SupabaseClient, clientId: string, mediaId: string, url: string): Promise<string | null> {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    const tipo = r.headers.get('content-type') || 'image/jpeg';
+    const ruta = `contenido/${clientId}/historias/${mediaId}.${tipo.includes('png') ? 'png' : 'jpg'}`;
+    const { error } = await admin.storage.from('client-assets')
+      .upload(ruta, new Uint8Array(await r.arrayBuffer()), { contentType: tipo, upsert: true });
+    if (error) return null;
+    return admin.storage.from('client-assets').getPublicUrl(ruta).data.publicUrl;
+  } catch {
+    return null;
+  }
+}
+
 /** Sincroniza todas las piezas vinculadas de un cliente (o solo una). */
 export async function sincronizarCliente(admin: SupabaseClient, clientId: string, soloPieceId?: string): Promise<ResultadoSync> {
   const c = await getConexion(admin, clientId);
@@ -225,8 +323,12 @@ export async function sincronizarCliente(admin: SupabaseClient, clientId: string
       for (const m of media) recientes.set(m.id, m);
       importadas = await importarPublicaciones(admin, clientId, c, 50, media);
     } catch (e) { erroresImport.push((e as Error).message); }
+    try { importadas += (await capturarHistorias(admin, clientId, c)).nuevas; }
+    catch (e) { erroresImport.push(`Historias: ${(e as Error).message}`); }
   }
-  let q = admin.from('content_pieces').select('id, title, ig_media_id').eq('client_id', clientId).not('ig_media_id', 'is', null);
+  // Las historias van aparte (capturarHistorias): Meta solo las entrega 24 h.
+  let q = admin.from('content_pieces').select('id, title, ig_media_id').eq('client_id', clientId)
+    .not('ig_media_id', 'is', null).neq('format', 'story');
   if (soloPieceId) q = q.eq('id', soloPieceId);
   const { data: piezas, error } = await q;
   if (error) throw new Error(error.message);

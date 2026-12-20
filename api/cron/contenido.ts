@@ -1,7 +1,8 @@
 /**
  * Cron de Contenido (20-dic-2026).
  *
- *  ?modo=publicar  → publica las piezas programadas cuya hora ya llegó.
+ *  ?modo=publicar  → publica las piezas programadas cuya hora ya llegó y
+ *                    captura las historias activas (viven solo 24 h).
  *                    Lo llama Supabase (pg_cron + pg_net) cada 10 min, con el
  *                    header x-contenido-secret = CONTENIDO_CRON_SECRET. Se hizo
  *                    así porque el plan Hobby de Vercel solo permite crons
@@ -14,7 +15,7 @@
  * se ve en la app y se avisa por correo a la dueña de la agencia.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { publicarPieza, sincronizarCliente } from '../meta/_lib/instagram.js';
+import { capturarHistorias, getConexion, publicarPieza, sincronizarCliente } from '../meta/_lib/instagram.js';
 
 async function handler(req: Request): Promise<Response> {
   const auth = req.headers.get('authorization') || '';
@@ -53,7 +54,21 @@ async function handler(req: Request): Promise<Response> {
   informe.publicadas = publicadas;
   informe.fallidas = fallidas;
 
-  // 2. Métricas diarias
+  // 2. Historias: cada pasada (10 min). Meta solo las entrega mientras viven
+  //    24 h; si se esperara al cron diario, las de la tarde se perderían.
+  if (modo === 'publicar') {
+    const { data: conexiones } = await admin.from('meta_instagram_connections').select('client_id');
+    const historias: Record<string, unknown> = {};
+    for (const { client_id } of conexiones ?? []) {
+      try {
+        const c = await getConexion(admin, client_id);
+        if (c) historias[client_id] = await capturarHistorias(admin, client_id, c);
+      } catch (e) { historias[client_id] = { error: (e as Error).message }; }
+    }
+    informe.historias = historias;
+  }
+
+  // 3. Métricas diarias (incluye historias, dentro de sincronizarCliente)
   if (modo === 'todo') {
     const { data: conexiones } = await admin.from('meta_instagram_connections').select('client_id');
     const sync: Record<string, unknown> = {};

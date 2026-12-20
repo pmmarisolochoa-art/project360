@@ -177,7 +177,11 @@ function PiezaMedia({ piece }: { piece: ContentPiece }) {
   const esVideo = piece.igMediaType ? piece.igMediaType === 'VIDEO' : Boolean(video) || ['reel', 'video', 'short', 'story'].includes(piece.format);
   // El embebido solo sirve para lo que no es video (carrusel / imagen).
   const embed = piece.permalink && !esVideo ? `${piece.permalink.replace(/\/?$/, '/')}embed/` : undefined;
-  const soloEnInstagram = esVideo && !video && Boolean(piece.permalink);
+  // Una historia solo existe en Instagram 24 h: después no hay a dónde enviar.
+  const esHistoria = piece.format === 'story';
+  const historiaViva = esHistoria && !!piece.publishDate && Date.now() - new Date(piece.publishDate).getTime() < 24 * 3600 * 1000;
+  const soloEnInstagram = esVideo && !video && Boolean(piece.permalink) && (!esHistoria || historiaViva);
+  const historiaExpirada = esHistoria && !historiaViva && !video;
   const puedeReproducir = Boolean(video || embed);
 
   const badges = (
@@ -266,9 +270,14 @@ function PiezaMedia({ piece }: { piece: ContentPiece }) {
             <Play className="h-5 w-5 ml-0.5" fill="currentColor" />
           </span>
           <span className="text-[10px] font-semibold px-2 py-1 rounded-full bg-black/60 text-white backdrop-blur-sm text-center leading-tight">
-            Se ve en Instagram<br />(música con derechos)
+            {esHistoria ? <>Ver historia en Instagram<br />(disponible 24 h)</> : <>Se ve en Instagram<br />(música con derechos)</>}
           </span>
         </a>
+      ) : null}
+      {historiaExpirada ? (
+        <span className="absolute bottom-2 left-2 text-[10px] font-semibold px-2 py-1 rounded-full bg-black/60 text-white backdrop-blur-sm">
+          Historia ya expirada en Instagram
+        </span>
       ) : null}
       {puedeReproducir ? (
         <button
@@ -281,7 +290,7 @@ function PiezaMedia({ piece }: { piece: ContentPiece }) {
           </span>
         </button>
       ) : null}
-      {piece.permalink && !soloEnInstagram ? (
+      {piece.permalink && !soloEnInstagram && !historiaExpirada ? (
         <a
           href={piece.permalink}
           target="_blank"

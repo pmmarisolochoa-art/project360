@@ -63,7 +63,8 @@ export default async function handler(req: Request): Promise<Response> {
   const ahora = new Date().toISOString();
   const { error } = await admin.from('content_pieces').update({
     approval: decision === 'aprobar' ? 'approved' : 'rejected',
-    status: decision === 'aprobar' ? 'approved' : 'rejected',
+    // No retroceder una pieza ya programada o publicada: solo cambia el estado si sigue en producción.
+    ...(p.status === 'published' || p.status === 'scheduled' ? {} : { status: decision === 'aprobar' ? 'approved' : 'rejected' }),
     client_feedback: comentario || null,
     approval_notes: decision === 'cambios' ? `Cliente pidió cambios: ${comentario}` : null,
     approval_date: ahora,

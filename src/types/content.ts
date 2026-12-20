@@ -96,6 +96,15 @@ export interface ContentPiece {
   permalink?: string;
   /** Archivos finales públicos (carrusel = varios, en orden). Los sube la app al almacenamiento. */
   mediaUrls?: string[];
+  /**
+   * Miniatura y video de la publicación de Instagram (migración 070). Solo los
+   * escribe el servidor al sincronizar; sus enlaces caducan en pocos días y se
+   * renuevan solos. Sin igMediaUrl (reels con música con derechos) se usa el
+   * reproductor embebido de Instagram.
+   */
+  igThumbnailUrl?: string;
+  igMediaUrl?: string;
+  igMediaType?: string;
   /** Estructura del guion: hook → cuerpo → llamado a la acción. */
   hook?: string;
   body?: string;

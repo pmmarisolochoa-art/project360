@@ -1114,6 +1114,9 @@ function rowToContent(row: Record<string, unknown>): ContentPiece {
     igMediaId: r.ig_media_id ?? undefined,
     permalink: r.permalink ?? undefined,
     mediaUrls: Array.isArray(r.media_urls) ? r.media_urls : undefined,
+    igThumbnailUrl: r.ig_thumbnail_url ?? undefined,
+    igMediaUrl: r.ig_media_url ?? undefined,
+    igMediaType: r.ig_media_type ?? undefined,
     hook: r.hook ?? undefined,
     body: r.body ?? undefined,
     ctaText: r.cta_text ?? undefined,
@@ -1166,9 +1169,16 @@ function contentToRow(c: Partial<ContentPiece>, partial = false): Record<string,
     publishAt: 'publish_at',
     publishError: 'publish_error',
     publishedVia: 'published_via',
+    // Los escribe solo el servidor al sincronizar con Instagram: si la app los
+    // reenviara al guardar una pieza, pisaría enlaces recién renovados con
+    // otros ya caducados. Vacío = no se escribe.
+    igThumbnailUrl: '',
+    igMediaUrl: '',
+    igMediaType: '',
   };
   const row: Record<string, unknown> = {};
   for (const key of Object.keys(c) as Array<keyof ContentPiece>) {
+    if (!map[key]) continue;
     if (partial && c[key] === undefined) continue;
     row[map[key]] = c[key];
   }

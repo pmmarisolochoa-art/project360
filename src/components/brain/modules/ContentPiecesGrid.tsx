@@ -7,6 +7,7 @@ import { useContentMetricsStore } from '@/store/useContentMetricsStore';
 import { useLeadsStore } from '@/store/useLeadsStore';
 import { resultadosDePieza, alcanceTotalPieza } from '@/utils/contentResultados';
 import { withAlpha } from '@/utils/colorGenerator';
+import { ExternalLink, ImageOff, Play, X } from 'lucide-react';
 
 type Orden = 'recientes' | 'mas_dm' | 'mas_eficaces' | 'mas_alcance';
 const ORDEN_LABEL: Record<Orden, string> = {
@@ -125,18 +126,9 @@ function PiezaCard({
 }) {
   const snap = resultados.ultimoSnapshot;
   return (
-    <button
-      onClick={onOpen}
-      className="text-left rounded-[12px] border border-border-default bg-bg-surface overflow-hidden hover:border-border-strong transition-colors flex flex-col"
-    >
-      <div className="h-28 bg-bg-base/60 flex items-center justify-between px-3 py-2">
-        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-bg-elevated text-text-secondary">
-          {PLATFORM_META[piece.platform].emoji} EN {piece.platform === 'instagram' ? 'IG' : piece.platform.toUpperCase()}
-        </span>
-        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{ background: withAlpha('#10B981', 0.18), color: '#34D399' }}>
-          PUBLICADO
-        </span>
-      </div>
+    <div className="rounded-[12px] border border-border-default bg-bg-surface overflow-hidden hover:border-border-strong transition-colors flex flex-col">
+      <PiezaMedia piece={piece} />
+      <button onClick={onOpen} className="text-left flex flex-col flex-1">
       <div className="px-3 py-2 border-b border-border-subtle">
         <div className="text-sm font-semibold text-text-primary truncate">{piece.title || 'Sin título'}</div>
         <div className="text-[11px] text-text-muted">{FORMAT_LABEL[piece.format]}</div>
@@ -156,7 +148,122 @@ function PiezaCard({
       <div className="px-3 py-2 border-t border-border-subtle text-[10px] text-text-muted">
         {piece.publishDate ? format(parseISO(piece.publishDate), "d MMM yyyy", { locale: es }) : '—'}
       </div>
-    </button>
+      </button>
+    </div>
+  );
+}
+
+const ES_VIDEO = /\.(mp4|mov|m4v|webm)(\?|$)/i;
+
+/**
+ * Miniatura de la pieza y su video, que se reproduce dentro de la misma
+ * tarjeta (founder, 20-dic-2026). Orden de fuentes:
+ *  1. Archivo de Instagram (igMediaUrl) → <video> nativo.
+ *  2. Sin archivo (Meta no lo entrega en reels con música con derechos) →
+ *     reproductor embebido oficial de Instagram por el permalink.
+ *  3. Pieza sin Instagram con archivo final subido a la app (mediaUrls).
+ * Los enlaces de Instagram caducan en días; la sincronización los renueva.
+ */
+function PiezaMedia({ piece }: { piece: ContentPiece }) {
+  const [reproduciendo, setReproduciendo] = useState(false);
+  const [rota, setRota] = useState(false);
+
+  const subido = piece.mediaUrls?.[0];
+  const video = piece.igMediaUrl ?? (subido && ES_VIDEO.test(subido) ? subido : undefined);
+  const miniatura = piece.igThumbnailUrl ?? (subido && !ES_VIDEO.test(subido) ? subido : undefined);
+  const embed = piece.permalink ? `${piece.permalink.replace(/\/?$/, '/')}embed/` : undefined;
+  const puedeReproducir = Boolean(video || embed);
+  const esVideo = piece.igMediaType ? piece.igMediaType === 'VIDEO' : Boolean(video) || ['reel', 'video', 'short', 'story'].includes(piece.format);
+
+  const badges = (
+    <div className="absolute top-0 inset-x-0 flex items-center justify-between px-3 py-2 pointer-events-none">
+      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-black/55 text-white backdrop-blur-sm">
+        {PLATFORM_META[piece.platform].emoji} EN {piece.platform === 'instagram' ? 'IG' : piece.platform.toUpperCase()}
+      </span>
+      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full backdrop-blur-sm" style={{ background: withAlpha('#10B981', 0.35), color: '#ECFDF5' }}>
+        PUBLICADO
+      </span>
+    </div>
+  );
+
+  if (reproduciendo) {
+    return (
+      <div className="relative aspect-[9/16] bg-black">
+        {video ? (
+          <video
+            src={video}
+            poster={miniatura}
+            controls
+            autoPlay
+            playsInline
+            className="absolute inset-0 h-full w-full object-contain"
+            onError={() => { if (embed) setRota(true); }}
+          />
+        ) : null}
+        {(!video || rota) && embed ? (
+          <iframe
+            src={embed}
+            title={piece.title || 'Publicación de Instagram'}
+            className="absolute inset-0 h-full w-full border-0 bg-white"
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+            loading="lazy"
+          />
+        ) : null}
+        <button
+          onClick={() => { setReproduciendo(false); setRota(false); }}
+          aria-label="Cerrar video"
+          className="absolute top-2 right-2 z-10 h-7 w-7 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative aspect-[4/5] bg-bg-base/60 overflow-hidden group">
+      {miniatura && !rota ? (
+        <img
+          src={miniatura}
+          alt={piece.title || 'Miniatura'}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 h-full w-full object-cover"
+          onError={() => setRota(true)}
+        />
+      ) : (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-text-muted px-4 text-center">
+          <ImageOff className="h-6 w-6" />
+          <span className="text-[11px]">
+            {piece.igMediaId ? 'La vista previa se renueva en la próxima actualización' : 'Sin archivo todavía'}
+          </span>
+        </div>
+      )}
+      {badges}
+      {puedeReproducir ? (
+        <button
+          onClick={() => setReproduciendo(true)}
+          aria-label={esVideo ? 'Reproducir video' : 'Ver publicación'}
+          className="absolute inset-0 flex items-center justify-center bg-black/0 group-hover:bg-black/20 transition-colors"
+        >
+          <span className="h-12 w-12 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-sm group-hover:scale-105 transition-transform">
+            {esVideo ? <Play className="h-5 w-5 ml-0.5" fill="currentColor" /> : <ExternalLink className="h-5 w-5" />}
+          </span>
+        </button>
+      ) : null}
+      {piece.permalink ? (
+        <a
+          href={piece.permalink}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute bottom-2 right-2 text-[10px] font-semibold px-2 py-1 rounded-full bg-black/55 text-white backdrop-blur-sm hover:bg-black/75"
+        >
+          Abrir en Instagram
+        </a>
+      ) : null}
+    </div>
   );
 }
 

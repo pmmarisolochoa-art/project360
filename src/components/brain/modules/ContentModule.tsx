@@ -897,6 +897,9 @@ function ContentDrawer({
       publishError: undefined,
       publishedVia: undefined,
       mediaUrls: undefined,
+      igThumbnailUrl: undefined,
+      igMediaUrl: undefined,
+      igMediaType: undefined,
       duplicatedFrom: piece.id,
       createdAt: new Date().toISOString(),
     };

@@ -93,7 +93,7 @@ async function handler(req: Request): Promise<Response> {
     }
 
     if (accion === 'desvincular') {
-      const { error } = await admin.from('content_pieces').update({ ig_media_id: null, permalink: null }).eq('id', pieceId);
+      const { error } = await admin.from('content_pieces').update({ ig_media_id: null, permalink: null, ig_thumbnail_url: null, ig_media_url: null, ig_media_type: null, ig_media_refreshed_at: null }).eq('id', pieceId);
       if (error) return json({ error: error.message }, 500);
       return json({ ok: true });
     }

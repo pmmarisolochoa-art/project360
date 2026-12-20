@@ -63,6 +63,8 @@ export interface MediaIG {
   permalink: string;
   timestamp: string;
   thumbnail: string | null;
+  /** Archivo reproducible. Meta lo omite en reels con música con derechos. */
+  mediaUrl: string | null;
 }
 
 export async function listarMedia(c: Conexion, limit = 30): Promise<MediaIG[]> {
@@ -78,7 +80,18 @@ export async function listarMedia(c: Conexion, limit = 30): Promise<MediaIG[]> {
     permalink: m.permalink,
     timestamp: m.timestamp,
     thumbnail: m.thumbnail_url ?? (m.media_type !== 'VIDEO' ? m.media_url : null) ?? null,
+    mediaUrl: m.media_url ?? null,
   }));
+}
+
+/** Columnas de medios de una pieza a partir de la publicación (enlaces que caducan). */
+function columnasMedio(m: Pick<MediaIG, 'thumbnail' | 'mediaUrl' | 'mediaType'>) {
+  return {
+    ig_thumbnail_url: m.thumbnail,
+    ig_media_url: m.mediaType === 'VIDEO' ? m.mediaUrl : null,
+    ig_media_type: m.mediaType,
+    ig_media_refreshed_at: new Date().toISOString(),
+  };
 }
 
 // ── Métricas ──
@@ -169,8 +182,10 @@ function tituloDeCaption(caption: string | null, fecha: string): string {
  * diciembre"). Sin esto, Resultados solo contaba lo que alguien vinculaba a
  * mano. Idempotente: el índice único (client_id, ig_media_id) impide duplicar.
  */
-export async function importarPublicaciones(admin: SupabaseClient, clientId: string, c: Conexion, limite = 50): Promise<number> {
-  const media = await listarMedia(c, limite);
+export async function importarPublicaciones(
+  admin: SupabaseClient, clientId: string, c: Conexion, limite = 50, media?: MediaIG[],
+): Promise<number> {
+  media ??= await listarMedia(c, limite);
   const { data: existentes } = await admin.from('content_pieces').select('ig_media_id')
     .eq('client_id', clientId).not('ig_media_id', 'is', null);
   const ya = new Set((existentes ?? []).map((p) => p.ig_media_id));
@@ -189,6 +204,7 @@ export async function importarPublicaciones(admin: SupabaseClient, clientId: str
     permalink: m.permalink,
     published_via: 'manual',
     created_by: 'Importado de Instagram',
+    ...columnasMedio(m),
   }));
   if (!nuevas.length) return 0;
   const { error } = await admin.from('content_pieces').insert(nuevas);
@@ -202,9 +218,13 @@ export async function sincronizarCliente(admin: SupabaseClient, clientId: string
   if (!c) throw new Error('Este cliente no tiene Instagram conectado.');
   let importadas = 0;
   const erroresImport: string[] = [];
+  const recientes = new Map<string, MediaIG>();
   if (!soloPieceId) {
-    try { importadas = await importarPublicaciones(admin, clientId, c); }
-    catch (e) { erroresImport.push((e as Error).message); }
+    try {
+      const media = await listarMedia(c, 50);
+      for (const m of media) recientes.set(m.id, m);
+      importadas = await importarPublicaciones(admin, clientId, c, 50, media);
+    } catch (e) { erroresImport.push((e as Error).message); }
   }
   let q = admin.from('content_pieces').select('id, title, ig_media_id').eq('client_id', clientId).not('ig_media_id', 'is', null);
   if (soloPieceId) q = q.eq('id', soloPieceId);
@@ -216,6 +236,13 @@ export async function sincronizarCliente(admin: SupabaseClient, clientId: string
     try {
       await guardarMetricas(admin, p.id, await leerMetricas(c, p.ig_media_id as string));
       ok++;
+      // Renueva miniatura y video (sus enlaces caducan en pocos días).
+      let m = recientes.get(p.ig_media_id as string);
+      if (!m) {
+        const j = await graph(p.ig_media_id as string, c.token, { fields: 'media_type,thumbnail_url,media_url' });
+        m = { thumbnail: j.thumbnail_url ?? (j.media_type !== 'VIDEO' ? j.media_url : null) ?? null, mediaUrl: j.media_url ?? null, mediaType: j.media_type } as MediaIG;
+      }
+      await admin.from('content_pieces').update(columnasMedio(m)).eq('id', p.id);
     } catch (e) {
       errores.push(`${p.title}: ${(e as Error).message}`);
     }

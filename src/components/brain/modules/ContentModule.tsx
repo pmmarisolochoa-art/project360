@@ -9,6 +9,7 @@ import { ImportarContenidoCSVModal } from './ImportarContenidoCSVModal';
 import { ContentMetricsPanel } from './ContentMetricsPanel';
 import { ContentResultsTab } from './ContentResultsTab';
 import { ContentPiecesGrid } from './ContentPiecesGrid';
+import { ContentHooksCtaTab } from './ContentHooksCtaTab';
 import { ContentPublicacionPanel } from './ContentPublicacionPanel';
 import { ContentHooksBank } from './ContentHooksBank';
 import { DIAS_ATASCADA, ESTADOS_ABIERTOS, diasEnPipeline, estaAtascada } from '@/utils/contentPipeline';
@@ -34,6 +35,9 @@ import { generateContentCopy } from '@/services/claudeApi';
 import { ContentRepo } from '@/services/repositories';
 import { InstagramApi } from '@/services/instagramApi';
 import { withAlpha } from '@/utils/colorGenerator';
+import { medirPieza } from '@/utils/hooksCta';
+import { useContentMetricsStore } from '@/store/useContentMetricsStore';
+import { HOOK_TIPO_LABEL } from '@/types/content';
 import { cn } from '@/utils/cn';
 import { genId } from '@/utils/id';
 
@@ -43,7 +47,7 @@ export function ContentModule({ client, readOnly = false }: { client: Client; re
     () => allPieces.filter((p) => p.clientId === client.id),
     [allPieces, client.id],
   );
-  const [tab, setTab] = useState<'pipeline' | 'resultados' | 'piezas' | 'kpis'>('resultados');
+  const [tab, setTab] = useState<'pipeline' | 'resultados' | 'piezas' | 'hooks' | 'kpis'>('resultados');
   const [view, setView] = useState<'kanban' | 'calendar'>('calendar');
   const [editing, setEditing] = useState<ContentPiece | null>(null);
   const [creating, setCreating] = useState<{ date: Date } | null>(null);
@@ -114,14 +118,14 @@ export function ContentModule({ client, readOnly = false }: { client: Client; re
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="inline-flex rounded-[10px] border border-border-default bg-bg-surface p-1">
-          {(['resultados', 'piezas', 'pipeline', 'kpis'] as const).map((t) => (
+          {(['resultados', 'piezas', 'hooks', 'pipeline', 'kpis'] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
               className="text-[12px] font-semibold rounded-[7px] px-3.5 py-1.5 transition-colors"
               style={tab === t ? { background: withAlpha(accent, 0.16), color: accent } : { color: 'var(--text-secondary)' }}
             >
-              {t === 'resultados' ? 'Resultados' : t === 'piezas' ? 'Piezas' : t === 'pipeline' ? 'Pipeline' : 'KPIs'}
+              {t === 'resultados' ? 'Resultados' : t === 'piezas' ? 'Piezas' : t === 'hooks' ? 'Hooks y CTA' : t === 'pipeline' ? 'Pipeline' : 'KPIs'}
             </button>
           ))}
         </div>
@@ -207,6 +211,8 @@ export function ContentModule({ client, readOnly = false }: { client: Client; re
         <ContentResultsTab pieces={pieces} accent={accent} onOpen={setEditing} clientId={client.id} />
       ) : tab === 'piezas' ? (
         <ContentPiecesGrid pieces={pieces} accent={accent} onOpen={setEditing} />
+      ) : tab === 'hooks' ? (
+        <ContentHooksCtaTab pieces={pieces} clientId={client.id} accent={accent} readOnly={readOnly} onOpen={setEditing} />
       ) : (
         <ContentKpisTab pieces={pieces} accent={accent} />
       )}
@@ -844,6 +850,7 @@ function ContentDrawer({
   const [loading, setLoading] = useState(false);
   const [verBanco, setVerBanco] = useState(false);
   const allPiecesForKeywordCheck = useContentStore((s) => s.pieces);
+  const snapsParaModelo = useContentMetricsStore((s) => s.snapshots);
 
   const save = () => {
     if (!draft.title.trim()) {
@@ -908,6 +915,34 @@ function ContentDrawer({
     onClose();
   };
 
+  /**
+   * Replicar lo que funciona: los 5 hooks que más retuvieron y los 3 CTA que
+   * más convirtieron de ESTE cliente van al generador como modelo (patrón y
+   * tono, no para copiarlos textual). Medidos con utils/hooksCta.ts.
+   */
+  const modelosQueFuncionan = () => {
+    const medidas = allPiecesForKeywordCheck
+      .filter((p) => p.clientId === client.id && p.status === 'published' && p.id !== draft.id)
+      .map((p) => medirPieza(p, snapsParaModelo, 0));
+    const mejoresHooks = medidas.filter((m) => m.hookScore != null)
+      .sort((a, b) => b.hookScore! - a.hookScore!).slice(0, 5)
+      .map((m) => `«${m.piece.hook}» (${m.piece.hookTipo ? HOOK_TIPO_LABEL[m.piece.hookTipo].replace(/^\S+\s/, '') : 'otro'} · ${m.hookScore}% se quedó)`);
+    const mejoresCtas = medidas.filter((m) => m.ctaScore != null && m.piece.ctaText)
+      .sort((a, b) => b.ctaScore! - a.ctaScore!).slice(0, 3)
+      .map((m) => `«${m.piece.ctaText}» (${m.ctaScore} acciones por 1.000 de alcance)`);
+    return { mejoresHooks, mejoresCtas };
+  };
+
+  const puntajesHooks = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of allPiecesForKeywordCheck) {
+      if (p.clientId !== client.id || !p.hook?.trim()) continue;
+      const s = medirPieza(p, snapsParaModelo, 0).hookScore;
+      if (s != null) m.set(p.hook.trim().toLowerCase(), Math.max(s, m.get(p.hook.trim().toLowerCase()) ?? 0));
+    }
+    return m;
+  }, [allPiecesForKeywordCheck, snapsParaModelo, client.id]);
+
   const generateCopy = async () => {
     if (!draft.title?.trim()) {
       toast.error('Pon un título o idea antes de generar el copy');
@@ -933,9 +968,12 @@ function ContentDrawer({
         brandValues: arch?.values,
         brandPillars: arch?.pillars,
         personas: brain.buyerPersonas,
+        ...modelosQueFuncionan(),
       });
       setDraft({
         ...draft,
+        // El hook sugerido solo llena el campo si estaba vacío (no pisa lo escrito).
+        ...(result.hook && !draft.hook?.trim() ? { hook: result.hook, hookFuente: 'guion' as const } : {}),
         script: result.script,
         caption: result.caption,
         // Mantenemos copyText sincronizado por compatibilidad con código que
@@ -1088,7 +1126,7 @@ function ContentDrawer({
             <Textarea
               rows={2}
               value={draft.hook ?? ''}
-              onChange={(e) => setDraft({ ...draft, hook: e.target.value })}
+              onChange={(e) => setDraft({ ...draft, hook: e.target.value, hookFuente: e.target.value.trim() ? 'manual' : undefined })}
               placeholder="La frase que detiene el scroll…"
               disabled={readOnly}
             />
@@ -1098,7 +1136,8 @@ function ContentDrawer({
                 accent={accent}
                 readOnly={readOnly}
                 sugerencia={draft.hook}
-                onPick={readOnly ? undefined : (t) => { setDraft({ ...draft, hook: t }); setVerBanco(false); }}
+                puntajes={puntajesHooks}
+                onPick={readOnly ? undefined : (t) => { setDraft({ ...draft, hook: t, hookFuente: 'guion' }); setVerBanco(false); }}
               />
             )}
             <label className="text-xs font-medium text-text-secondary block">📖 Cuerpo</label>

@@ -13,7 +13,7 @@ import { withAlpha } from '@/utils/colorGenerator';
  * el hook en segundos, no si es exhaustivo.
  */
 export function ContentHooksBank({
-  clientId, accent, readOnly = false, onPick, sugerencia,
+  clientId, accent, readOnly = false, onPick, sugerencia, puntajes,
 }: {
   clientId: string;
   accent: string;
@@ -21,6 +21,8 @@ export function ContentHooksBank({
   onPick?: (text: string) => void;
   /** Hook escrito en la pieza, para ofrecer guardarlo en el banco. */
   sugerencia?: string;
+  /** Retención medida (% que se quedó) por texto de hook en minúsculas — ordena el banco. */
+  puntajes?: Map<string, number>;
 }) {
   const [hooks, setHooks] = useState<ContentHook[] | null>(null);
   const [q, setQ] = useState('');
@@ -37,8 +39,11 @@ export function ContentHooksBank({
 
   const filtrados = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return (hooks ?? []).filter((h) => !t || h.text.toLowerCase().includes(t) || (h.category ?? '').toLowerCase().includes(t));
-  }, [hooks, q]);
+    const lista = (hooks ?? []).filter((h) => !t || h.text.toLowerCase().includes(t) || (h.category ?? '').toLowerCase().includes(t));
+    // Lo que más retuvo arriba; los hooks sin medir después, en su orden.
+    const score = (txt: string) => puntajes?.get(txt.trim().toLowerCase()) ?? -1;
+    return [...lista].sort((a, b) => score(b.text) - score(a.text));
+  }, [hooks, q, puntajes]);
 
   const agregar = async (texto: string) => {
     const limpio = texto.trim();
@@ -99,7 +104,12 @@ export function ContentHooksBank({
           <div key={h.id} className="group flex items-start gap-2 rounded-md bg-bg-surface border border-border-subtle px-2 py-1.5">
             <div className="flex-1 min-w-0">
               <div className="text-[12px] text-text-primary leading-snug">{h.text}</div>
-              {h.category && <div className="text-[10px] text-text-muted mt-0.5">{h.category}</div>}
+              <div className="text-[10px] text-text-muted mt-0.5 flex gap-2">
+                {puntajes?.has(h.text.trim().toLowerCase()) && (
+                  <span style={{ color: accent }}>{puntajes.get(h.text.trim().toLowerCase())}% se quedó</span>
+                )}
+                {h.category && <span>{h.category}</span>}
+              </div>
             </div>
             {onPick && (
               <button

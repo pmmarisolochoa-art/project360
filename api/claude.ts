@@ -155,6 +155,9 @@ interface GenerateContentCopyCtx {
   brandValues?: string[];
   brandPillars?: Array<{ name: string; description: string }>;
   personas?: Array<{ name: string; description: string; pains: string[]; desires: string[] }>;
+  /** Hooks y CTA de este cliente que mejor funcionaron (medidos), para replicar su patrón. */
+  mejoresHooks?: string[];
+  mejoresCtas?: string[];
 }
 
 interface AgentChatCtx {
@@ -795,7 +798,7 @@ const CTA_GUIDE: Record<string, string> = {
   no_cta:       'NO incluyas CTA — esta pieza es de valor puro, sin pedir acción.',
 };
 
-async function generateContentCopy(apiKey: string, ctx: GenerateContentCopyCtx): Promise<{ script: string; caption: string }> {
+async function generateContentCopy(apiKey: string, ctx: GenerateContentCopyCtx): Promise<{ script: string; caption: string; hook?: string }> {
   const platformHint = PLATFORM_GUIDE[ctx.platform.toLowerCase()] ?? PLATFORM_GUIDE.instagram;
   const formatHint = FORMAT_GUIDE[ctx.format.toLowerCase()] ?? FORMAT_GUIDE.post;
   const ctaHint = ctx.ctaType ? (CTA_GUIDE[ctx.ctaType] ?? '') : '';
@@ -819,6 +822,7 @@ async function generateContentCopy(apiKey: string, ctx: GenerateContentCopyCtx):
 
 Devuelve SOLO JSON válido con esta forma EXACTA, sin texto antes ni después:
 {
+  "hook": "La frase de apertura (lo primero que se dice o se lee). Máx. 20 palabras.",
   "script": "Guion para el equipo (qué decir/grabar, beats, ángulo, transiciones). 4-8 líneas para reel/video/short, 2-4 frases para post/carrusel/story. NO se publica.",
   "caption": "Caption COMPLETO listo para copiar y pegar en la plataforma. Hook impactante en línea 1, cuerpo con saltos de línea reales y emojis estratégicos, CTA al cierre y hashtags si la plataforma los usa (IG 5-8, TikTok 3-5, LinkedIn 3-5, YT/FB pocos)."
 }
@@ -828,7 +832,8 @@ Reglas:
 - Usa el tono de voz y respeta do's/don'ts de la marca.
 - Habla a los dolores y deseos del avatar.
 - El CTA debe ser EL SOLICITADO (ver guía de CTA). Si no se solicita ninguno, infiere uno apropiado o omítelo si la pieza es de valor puro.
-- Respeta hints de plataforma y formato.`;
+- Respeta hints de plataforma y formato.
+- Si se dan HOOKS y CTA QUE YA FUNCIONARON con esta audiencia, toma su PATRÓN (tipo de apertura, ritmo, tono, forma de pedir la acción) como modelo. No los copies textual ni repitas su tema.`;
 
   const user = `Cliente: ${ctx.clientName} (${ctx.industry})
 
@@ -848,15 +853,17 @@ Idea / título de la pieza: "${ctx.title}"
 Lead magnet activo: ${ctx.hasLeadMagnet ? 'sí' : 'no'}
 ${ctaHint ? `\nCTA solicitado: ${ctaHint}` : ''}
 
+${ctx.mejoresHooks && ctx.mejoresHooks.length > 0 ? `═══ HOOKS QUE MÁS RETUVIERON A ESTA AUDIENCIA (medido) ═══\n${ctx.mejoresHooks.join('\n')}\n` : ''}${ctx.mejoresCtas && ctx.mejoresCtas.length > 0 ? `═══ CTA QUE MÁS CONVIRTIERON (medido) ═══\n${ctx.mejoresCtas.join('\n')}\n` : ''}
 Guía de la plataforma: ${platformHint}
 Guía del formato: ${formatHint}
 
-Devuelve el JSON con script + caption.`;
+Devuelve el JSON con hook + script + caption.`;
 
   const txt = await callAnthropic(apiKey, system, user, 1400);
   try {
-    const parsed = JSON.parse(extractJson(txt)) as { script?: string; caption?: string };
+    const parsed = JSON.parse(extractJson(txt)) as { script?: string; caption?: string; hook?: string };
     return {
+      hook: parsed.hook ? String(parsed.hook).trim() : undefined,
       script: String(parsed.script ?? '').trim(),
       caption: String(parsed.caption ?? '').trim(),
     };

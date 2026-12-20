@@ -304,6 +304,8 @@ export async function generateRopreFromTranscription(args: {
 export interface GeneratedContent {
   script: string;
   caption: string;
+  /** Hook sugerido (frase de apertura), modelado en los que mejor retuvieron. */
+  hook?: string;
 }
 
 export async function generateContentCopy(args: {
@@ -322,6 +324,8 @@ export async function generateContentCopy(args: {
   brandValues?: string[];
   brandPillars?: Array<{ name: string; description: string }>;
   personas?: Array<{ name: string; description: string; pains: string[]; desires: string[] }>;
+  mejoresHooks?: string[];
+  mejoresCtas?: string[];
 }): Promise<GeneratedContent> {
   try {
     const { copy } = await callBackend<{ copy: GeneratedContent }>('generate_content_copy', args);

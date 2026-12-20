@@ -9,6 +9,8 @@ interface ContentMetricsState {
   /** Agrega lecturas ya cargadas de Supabase — solo sincroniza el estado local. */
   addMany: (snapshots: ContentMetricSnapshot[]) => void;
   add: (snapshot: ContentMetricSnapshot) => void;
+  /** Cambia todas las lecturas de esas piezas por las recién leídas de la base (tras "Actualizar métricas"). No escribe. */
+  replaceForPieces: (pieceIds: string[], snapshots: ContentMetricSnapshot[]) => void;
   remove: (id: string) => void;
   /**
    * ⚠️ NUNCA llamar como selector de un componente —
@@ -32,6 +34,10 @@ export const useContentMetricsStore = create<ContentMetricsState>((set, get) => 
       const faltantes = nuevas.filter((m) => !existentes.has(m.id));
       return faltantes.length === 0 ? s : { snapshots: [...s.snapshots, ...faltantes] };
     });
+  },
+  replaceForPieces: (pieceIds, nuevas) => {
+    const ids = new Set(pieceIds);
+    set((s) => ({ snapshots: [...s.snapshots.filter((m) => !ids.has(m.contentPieceId)), ...nuevas] }));
   },
   add: (snapshot) => {
     const revertir = altaOptimista(() => get().snapshots, (snapshots) => set({ snapshots }), snapshot);

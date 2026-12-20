@@ -27,6 +27,7 @@ const TeamPage = lazy(() => import('@/pages/TeamPage').then((m) => ({ default: m
 const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const ClientPortalFunnelPage = lazy(() => import('@/pages/ClientPortalFunnelPage').then((m) => ({ default: m.ClientPortalFunnelPage })));
 const MiEspacio = lazy(() => import('@/pages/MiEspacio').then((m) => ({ default: m.MiEspacio })));
+const ClientPortalAprobacionPage = lazy(() => import('@/pages/ClientPortalAprobacionPage').then((m) => ({ default: m.ClientPortalAprobacionPage })));
 const LinksEntregablesPage = lazy(() => import('@/pages/LinksEntregablesPage').then((m) => ({ default: m.LinksEntregablesPage })));
 
 /**
@@ -72,6 +73,7 @@ export function AppRouter() {
             <Route path="login" element={<LoginPage />} />
             <Route path="reset-password" element={<ResetPasswordPage />} />
             <Route path="client-portal/funnel/:token" element={<ClientPortalFunnelPage />} />
+        <Route path="client-portal/aprobar/:token" element={<ClientPortalAprobacionPage />} />
             <Route element={<MemberLayout />}>
               <Route path="mi-espacio" element={<MiEspacio />} />
               <Route path="client/:id" element={<ClientBrainPage />} />
@@ -93,6 +95,7 @@ export function AppRouter() {
         <Route path="reset-password" element={<ResetPasswordPage />} />
         {/* Portal cliente — público (sin Layout) para que el cliente final acceda sin login */}
         <Route path="client-portal/funnel/:token" element={<ClientPortalFunnelPage />} />
+        <Route path="client-portal/aprobar/:token" element={<ClientPortalAprobacionPage />} />
         <Route element={<Layout />}>
           {/* Los 7 ítems del sidebar (Capa 0) */}
           <Route index element={<Navigate to="/dashboard" replace />} />

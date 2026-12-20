@@ -11,6 +11,8 @@ interface ContentState {
   addMany: (pieces: ContentPiece[]) => void;
   update: (id: string, patch: Partial<ContentPiece>) => void;
   remove: (id: string) => void;
+  /** Reemplaza una pieza con la versión leída de la base (tras una acción del servidor). No escribe. */
+  replaceLocal: (piece: ContentPiece) => void;
   byClient: (clientId: string) => ContentPiece[];
 }
 
@@ -37,6 +39,7 @@ export const useContentStore = create<ContentState>((set, get) => ({
     const revertir = bajaOptimista(() => get().pieces, (pieces) => set({ pieces }), id);
     void ContentRepo.remove(id).catch(onWriteError('content.remove', 'No se pudo eliminar la pieza. Vuelve a aparecer porque sigue ahí.', revertir));
   },
+  replaceLocal: (piece) => set((s) => ({ pieces: s.pieces.map((p) => (p.id === piece.id ? piece : p)) })),
   byClient: (clientId) => get().pieces.filter((p) => p.clientId === clientId),
 }));
 

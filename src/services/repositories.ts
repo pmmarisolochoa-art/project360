@@ -3,7 +3,7 @@ import type { Client } from '@/types/client';
 import type { Task } from '@/types/task';
 import type { Meeting } from '@/types/meeting';
 import type { RopreItem } from '@/types/ropre';
-import type { ContentPiece, ContentMetricSnapshot } from '@/types/content';
+import type { ContentPiece, ContentMetricSnapshot, ContentHook } from '@/types/content';
 import type { ProjectionState } from '@/types/projection';
 import type { Funnel, FunnelPhase } from '@/types/funnel';
 import type { TeamMember } from '@/types/teamMember';
@@ -551,6 +551,46 @@ export const ContentRepo = {
   },
 };
 
+/* ─────────────── BANCO DE HOOKS (migración 069) ─────────────── */
+
+function rowToHook(r: any): ContentHook {
+  return {
+    id: r.id, clientId: r.client_id, text: r.text,
+    category: r.category ?? undefined, notes: r.notes ?? undefined,
+    createdBy: r.created_by ?? undefined, createdAt: r.created_at,
+  };
+}
+
+export const ContentHooksRepo = {
+  async listByClient(clientId: string): Promise<ContentHook[]> {
+    if (!usingRemote || !supabase) return [];
+    const { data, error } = await supabase.from('content_hooks').select('*').eq('client_id', clientId).order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map(rowToHook);
+  },
+  async create(h: Omit<ContentHook, 'id' | 'createdAt'>): Promise<ContentHook> {
+    if (!usingRemote || !supabase) throw new Error('Sin conexión a la base.');
+    const { data, error } = await supabase.from('content_hooks').insert({
+      client_id: h.clientId, text: h.text, category: h.category ?? null, notes: h.notes ?? null, created_by: h.createdBy ?? null,
+    }).select().single();
+    if (error) throw error;
+    return rowToHook(data);
+  },
+  async remove(id: string): Promise<void> {
+    if (!usingRemote || !supabase) return;
+    const { error } = await supabase.from('content_hooks').delete().eq('id', id);
+    if (error) throw error;
+  },
+};
+
+/** Relee una pieza (tras una acción del servidor: vincular, publicar…). */
+export async function getContentPiece(id: string): Promise<ContentPiece | null> {
+  if (!usingRemote || !supabase) return null;
+  const { data, error } = await supabase.from('content_pieces').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data ? rowToContent(data) : null;
+}
+
 /* ─────────────── CONTENT PIECE METRICS (serie de tiempo) ─────────────── */
 
 export const ContentMetricsRepo = {
@@ -1071,6 +1111,18 @@ function rowToContent(row: Record<string, unknown>): ContentPiece {
     approvedBy: r.approved_by ?? undefined,
     createdAt: r.created_at,
     manychatKeyword: r.manychat_keyword ?? undefined,
+    igMediaId: r.ig_media_id ?? undefined,
+    permalink: r.permalink ?? undefined,
+    mediaUrls: Array.isArray(r.media_urls) ? r.media_urls : undefined,
+    hook: r.hook ?? undefined,
+    body: r.body ?? undefined,
+    ctaText: r.cta_text ?? undefined,
+    duplicatedFrom: r.duplicated_from ?? undefined,
+    approvalToken: r.approval_token ?? undefined,
+    clientFeedback: r.client_feedback ?? undefined,
+    publishAt: r.publish_at ?? undefined,
+    publishError: r.publish_error ?? undefined,
+    publishedVia: r.published_via ?? undefined,
   };
 }
 
@@ -1102,6 +1154,18 @@ function contentToRow(c: Partial<ContentPiece>, partial = false): Record<string,
     approvedBy: 'approved_by',
     createdAt: 'created_at',
     manychatKeyword: 'manychat_keyword',
+    igMediaId: 'ig_media_id',
+    permalink: 'permalink',
+    mediaUrls: 'media_urls',
+    hook: 'hook',
+    body: 'body',
+    ctaText: 'cta_text',
+    duplicatedFrom: 'duplicated_from',
+    approvalToken: 'approval_token',
+    clientFeedback: 'client_feedback',
+    publishAt: 'publish_at',
+    publishError: 'publish_error',
+    publishedVia: 'published_via',
   };
   const row: Record<string, unknown> = {};
   for (const key of Object.keys(c) as Array<keyof ContentPiece>) {

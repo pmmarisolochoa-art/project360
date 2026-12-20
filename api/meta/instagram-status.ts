@@ -39,7 +39,7 @@ export default async function handler(req: Request): Promise<Response> {
 
   const { data: conexion } = await admin
     .from('meta_instagram_connections')
-    .select('ig_username, connected_at, token_expires_at')
+    .select('ig_username, connected_at, token_expires_at, last_sync_at, last_sync_error')
     .eq('client_id', clientId)
     .maybeSingle();
 
@@ -48,6 +48,8 @@ export default async function handler(req: Request): Promise<Response> {
     username: conexion?.ig_username ?? null,
     connectedAt: conexion?.connected_at ?? null,
     expiresAt: conexion?.token_expires_at ?? null,
+    lastSyncAt: conexion?.last_sync_at ?? null,
+    lastSyncError: conexion?.last_sync_error ?? null,
   });
 }
 

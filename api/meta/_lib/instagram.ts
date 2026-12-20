@@ -1,0 +1,281 @@
+/**
+ * Lógica compartida de Instagram orgánico (métricas + publicación) — 20-dic-2026.
+ *
+ * Lo usan `api/meta/instagram.ts` (acciones desde la app) y
+ * `api/cron/contenido.ts` (sincronización diaria + publicación programada).
+ * El access_token vive solo en `meta_instagram_connections` y nunca sale al
+ * navegador.
+ *
+ * Métricas MEDIDAS contra una cuenta real el 20-dic-2026 (Graph v21):
+ *  - REELS: reach, views, likes, comments, shares, saved,
+ *           ig_reels_avg_watch_time (milisegundos), total_interactions
+ *  - FEED (imagen/carrusel): reach, views, likes, comments, shares, saved,
+ *           profile_visits, follows
+ *  - STORY: reach, views, replies, navigation (expiran a las 24 h)
+ * `impressions` ya no existe en esta versión: `views` ocupa su columna.
+ * Si Meta rechaza la lista completa, se piden una por una y se omite la que
+ * falle (no se inventa ningún valor).
+ */
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+export const GRAPH = 'https://graph.facebook.com/v21.0';
+
+export interface Conexion { igId: string; token: string; username: string | null }
+
+export async function getConexion(admin: SupabaseClient, clientId: string): Promise<Conexion | null> {
+  const { data } = await admin
+    .from('meta_instagram_connections')
+    .select('ig_business_id, access_token, ig_username')
+    .eq('client_id', clientId)
+    .maybeSingle();
+  if (!data?.access_token || !data?.ig_business_id) return null;
+  return { igId: data.ig_business_id, token: data.access_token, username: data.ig_username ?? null };
+}
+
+export class MetaError extends Error {
+  constructor(message: string, public code?: number) { super(message); }
+}
+
+export async function graph(path: string, token: string, params: Record<string, string> = {}, method: 'GET' | 'POST' = 'GET'): Promise<any> {
+  const url = new URL(`${GRAPH}/${path}`);
+  const body = new URLSearchParams({ ...params, access_token: token });
+  let res: Response;
+  if (method === 'GET') {
+    body.forEach((v, k) => url.searchParams.set(k, v));
+    res = await fetch(url);
+  } else {
+    res = await fetch(url, { method: 'POST', body });
+  }
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json?.error) {
+    throw new MetaError(String(json?.error?.error_user_msg || json?.error?.message || `Meta respondió ${res.status}`), json?.error?.code);
+  }
+  return json;
+}
+
+// ── Publicaciones recientes (para vincular una pieza con su post real) ──
+
+export interface MediaIG {
+  id: string;
+  caption: string | null;
+  mediaType: string;
+  productType: string | null;
+  permalink: string;
+  timestamp: string;
+  thumbnail: string | null;
+}
+
+export async function listarMedia(c: Conexion, limit = 30): Promise<MediaIG[]> {
+  const j = await graph(`${c.igId}/media`, c.token, {
+    fields: 'id,caption,media_type,media_product_type,permalink,timestamp,thumbnail_url,media_url',
+    limit: String(limit),
+  });
+  return (j.data ?? []).map((m: any) => ({
+    id: m.id,
+    caption: m.caption ?? null,
+    mediaType: m.media_type,
+    productType: m.media_product_type ?? null,
+    permalink: m.permalink,
+    timestamp: m.timestamp,
+    thumbnail: m.thumbnail_url ?? (m.media_type !== 'VIDEO' ? m.media_url : null) ?? null,
+  }));
+}
+
+// ── Métricas ──
+
+const METRICAS: Record<string, string[]> = {
+  REELS: ['reach', 'views', 'likes', 'comments', 'shares', 'saved', 'ig_reels_avg_watch_time'],
+  FEED: ['reach', 'views', 'likes', 'comments', 'shares', 'saved', 'profile_visits', 'follows'],
+  STORY: ['reach', 'views', 'replies'],
+};
+
+function valor(item: any): number | undefined {
+  const v = item?.values?.[0]?.value ?? item?.total_value?.value;
+  return typeof v === 'number' ? v : undefined;
+}
+
+export async function leerMetricas(c: Conexion, mediaId: string): Promise<Record<string, number>> {
+  const info = await graph(mediaId, c.token, { fields: 'media_product_type,media_type' });
+  const tipo = info.media_product_type === 'REELS' || info.media_product_type === 'STORY' ? info.media_product_type : 'FEED';
+  const lista = METRICAS[tipo];
+  const out: Record<string, number> = {};
+  try {
+    const j = await graph(`${mediaId}/insights`, c.token, { metric: lista.join(',') });
+    for (const it of j.data ?? []) { const v = valor(it); if (v !== undefined) out[it.name] = v; }
+  } catch {
+    for (const m of lista) {
+      try {
+        const j = await graph(`${mediaId}/insights`, c.token, { metric: m });
+        const v = valor(j.data?.[0]); if (v !== undefined) out[m] = v;
+      } catch { /* métrica no disponible para esta pieza: se omite */ }
+    }
+  }
+  return out;
+}
+
+/** Fecha calendario en Colombia (YYYY-MM-DD). */
+export function hoyCO(): string {
+  return new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/** Guarda (o reemplaza) la lectura del día de una pieza. */
+export async function guardarMetricas(admin: SupabaseClient, pieceId: string, m: Record<string, number>): Promise<void> {
+  const fila = {
+    content_piece_id: pieceId,
+    frame_index: 0,
+    source: 'meta_api',
+    captured_at: new Date().toISOString(),
+    captured_day: hoyCO(),
+    reach: m.reach ?? null,
+    impressions: m.views ?? null,
+    likes: m.likes ?? null,
+    comments: m.comments ?? null,
+    shares: m.shares ?? null,
+    saves: m.saved ?? null,
+    profile_visits: m.profile_visits ?? null,
+    follows: m.follows ?? null,
+    replies: m.replies ?? null,
+    avg_watch_time_seconds: m.ig_reels_avg_watch_time != null ? Math.round(m.ig_reels_avg_watch_time / 100) / 10 : null,
+  };
+  const { data: existente } = await admin
+    .from('content_piece_metrics')
+    .select('id')
+    .eq('content_piece_id', pieceId).eq('source', 'meta_api').eq('frame_index', 0).eq('captured_day', fila.captured_day)
+    .maybeSingle();
+  const { error } = existente
+    ? await admin.from('content_piece_metrics').update(fila).eq('id', existente.id)
+    : await admin.from('content_piece_metrics').insert(fila);
+  if (error) throw new Error(`No se pudieron guardar las métricas: ${error.message}`);
+}
+
+export interface ResultadoSync { piezas: number; errores: string[] }
+
+/** Sincroniza todas las piezas vinculadas de un cliente (o solo una). */
+export async function sincronizarCliente(admin: SupabaseClient, clientId: string, soloPieceId?: string): Promise<ResultadoSync> {
+  const c = await getConexion(admin, clientId);
+  if (!c) throw new Error('Este cliente no tiene Instagram conectado.');
+  let q = admin.from('content_pieces').select('id, title, ig_media_id').eq('client_id', clientId).not('ig_media_id', 'is', null);
+  if (soloPieceId) q = q.eq('id', soloPieceId);
+  const { data: piezas, error } = await q;
+  if (error) throw new Error(error.message);
+  const errores: string[] = [];
+  let ok = 0;
+  for (const p of piezas ?? []) {
+    try {
+      await guardarMetricas(admin, p.id, await leerMetricas(c, p.ig_media_id as string));
+      ok++;
+    } catch (e) {
+      errores.push(`${p.title}: ${(e as Error).message}`);
+    }
+  }
+  await admin.from('meta_instagram_connections').update({
+    last_sync_at: new Date().toISOString(),
+    last_sync_error: errores.length ? errores.slice(0, 5).join(' | ').slice(0, 900) : null,
+  }).eq('client_id', clientId);
+  return { piezas: ok, errores };
+}
+
+// ── Publicar ──
+
+const FORMATO_A_TIPO: Record<string, 'IMAGE' | 'REELS' | 'CAROUSEL' | 'STORIES'> = {
+  post: 'IMAGE', reel: 'REELS', video: 'REELS', short: 'REELS', carousel: 'CAROUSEL', story: 'STORIES',
+};
+
+const ES_VIDEO = /\.(mp4|mov|m4v)(\?|$)/i;
+
+export function validarArchivoPublico(url: string): string | null {
+  if (!/^https:\/\//i.test(url)) return 'El archivo debe ser un enlace https público.';
+  if (/drive\.google\.com|docs\.google\.com|dropbox\.com\/s\//i.test(url)) {
+    return 'Instagram no acepta enlaces de Drive o Dropbox: sube el archivo a la pieza con "Subir archivo".';
+  }
+  return null;
+}
+
+async function esperarContenedor(c: Conexion, containerId: string, maxMs: number): Promise<'FINISHED' | 'IN_PROGRESS'> {
+  const fin = Date.now() + maxMs;
+  for (;;) {
+    const j = await graph(containerId, c.token, { fields: 'status_code,status' });
+    if (j.status_code === 'FINISHED' || j.status_code === 'PUBLISHED') return 'FINISHED';
+    if (j.status_code === 'ERROR' || j.status_code === 'EXPIRED') {
+      throw new MetaError(`Instagram no pudo procesar el archivo (${j.status || j.status_code}). Revisa formato: video MP4 H.264, 9:16, de 3 s a 15 min; imagen JPG.`);
+    }
+    if (Date.now() > fin) return 'IN_PROGRESS';
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+}
+
+export interface PiezaPublicable {
+  id: string; client_id: string; format: string; caption: string | null; copy_text: string | null;
+  media_url: string | null; media_urls: string[] | null; ig_container_id: string | null;
+}
+
+export type ResultadoPublicar =
+  | { estado: 'publicada'; permalink: string; igMediaId: string }
+  | { estado: 'procesando' };
+
+/**
+ * Publica una pieza. Si el video tarda en procesarse, deja el contenedor
+ * guardado (ig_container_id) y devuelve 'procesando': el cron lo termina.
+ * Cualquier fallo se guarda en publish_error y se lanza — nunca se reintenta
+ * en silencio.
+ */
+export async function publicarPieza(admin: SupabaseClient, p: PiezaPublicable, esperaMs = 40000): Promise<ResultadoPublicar> {
+  try {
+    const c = await getConexion(admin, p.client_id);
+    if (!c) throw new Error('Este cliente no tiene Instagram conectado.');
+    let containerId = p.ig_container_id;
+
+    if (!containerId) {
+      const tipo = FORMATO_A_TIPO[p.format] ?? 'IMAGE';
+      const caption = (p.caption || p.copy_text || '').trim();
+      const archivos = (p.media_urls && p.media_urls.length ? p.media_urls : p.media_url ? [p.media_url] : []).filter(Boolean);
+      if (!archivos.length) throw new Error('La pieza no tiene archivo final. Súbelo antes de publicar.');
+      for (const a of archivos) { const e = validarArchivoPublico(a); if (e) throw new Error(e); }
+
+      if (tipo === 'CAROUSEL') {
+        if (archivos.length < 2) throw new Error('Un carrusel necesita al menos 2 archivos.');
+        if (archivos.length > 10) throw new Error('Instagram admite máximo 10 archivos por carrusel.');
+        const hijos: string[] = [];
+        for (const a of archivos) {
+          const params: Record<string, string> = { is_carousel_item: 'true' };
+          if (ES_VIDEO.test(a)) { params.media_type = 'VIDEO'; params.video_url = a; } else { params.image_url = a; }
+          const h = await graph(`${c.igId}/media`, c.token, params, 'POST');
+          if (ES_VIDEO.test(a)) await esperarContenedor(c, h.id, esperaMs);
+          hijos.push(h.id);
+        }
+        containerId = (await graph(`${c.igId}/media`, c.token, { media_type: 'CAROUSEL', children: hijos.join(','), caption }, 'POST')).id;
+      } else if (tipo === 'REELS') {
+        if (!ES_VIDEO.test(archivos[0])) throw new Error('Un reel necesita un video (MP4 o MOV).');
+        containerId = (await graph(`${c.igId}/media`, c.token, { media_type: 'REELS', video_url: archivos[0], caption, share_to_feed: 'true' }, 'POST')).id;
+      } else if (tipo === 'STORIES') {
+        const params: Record<string, string> = { media_type: 'STORIES' };
+        if (ES_VIDEO.test(archivos[0])) params.video_url = archivos[0]; else params.image_url = archivos[0];
+        containerId = (await graph(`${c.igId}/media`, c.token, params, 'POST')).id;
+      } else {
+        if (ES_VIDEO.test(archivos[0])) throw new Error('Un post de imagen necesita una imagen JPG. Para video usa el formato Reel.');
+        containerId = (await graph(`${c.igId}/media`, c.token, { image_url: archivos[0], caption }, 'POST')).id;
+      }
+      await admin.from('content_pieces').update({ ig_container_id: containerId, publish_error: null }).eq('id', p.id);
+    }
+
+    const listo = await esperarContenedor(c, containerId as string, esperaMs);
+    if (listo === 'IN_PROGRESS') return { estado: 'procesando' };
+
+    const pub = await graph(`${c.igId}/media_publish`, c.token, { creation_id: containerId as string }, 'POST');
+    const info = await graph(pub.id, c.token, { fields: 'permalink,timestamp' });
+    await admin.from('content_pieces').update({
+      ig_media_id: pub.id,
+      permalink: info.permalink ?? null,
+      status: 'published',
+      published_via: 'app',
+      publish_date: info.timestamp ?? new Date().toISOString(),
+      publish_error: null,
+      ig_container_id: null,
+    }).eq('id', p.id);
+    return { estado: 'publicada', permalink: info.permalink, igMediaId: pub.id };
+  } catch (e) {
+    const msg = (e as Error).message.slice(0, 500);
+    await admin.from('content_pieces').update({ publish_error: msg, ig_container_id: null }).eq('id', p.id);
+    throw e;
+  }
+}

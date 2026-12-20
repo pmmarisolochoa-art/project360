@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Instagram, CheckCircle2 } from 'lucide-react';
+import { Instagram, CheckCircle2, RefreshCw, Loader2, AlertTriangle } from 'lucide-react';
+import { InstagramApi } from '@/services/instagramApi';
+import { ContentMetricsRepo } from '@/services/repositories';
+import { useContentStore } from '@/store/useContentStore';
+import { useContentMetricsStore } from '@/store/useContentMetricsStore';
 import { supabase } from '@/services/supabase';
 import { toast } from '@/store/useToastStore';
 import { withAlpha } from '@/utils/colorGenerator';
@@ -12,6 +16,9 @@ const META_CONFIG_ID = '1703521464784279';
 interface Estado {
   connected: boolean;
   username: string | null;
+  lastSyncAt?: string | null;
+  lastSyncError?: string | null;
+  expiresAt?: string | null;
 }
 
 /**
@@ -23,6 +30,8 @@ export function ConectarInstagramCard({ clientId, accent }: { clientId: string; 
   const [estado, setEstado] = useState<Estado | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchParams, setSearchParams] = useSearchParams();
+  const [sincronizando, setSincronizando] = useState(false);
+  const replaceMetrics = useContentMetricsStore((s) => s.replaceForPieces);
 
   useEffect(() => {
     const metaResultado = searchParams.get('meta');
@@ -54,7 +63,7 @@ export function ConectarInstagramCard({ clientId, accent }: { clientId: string; 
           headers: { Authorization: `Bearer ${jwt}` },
         });
         const data = await res.json();
-        if (activo) setEstado({ connected: !!data.connected, username: data.username ?? null });
+        if (activo) setEstado({ connected: !!data.connected, username: data.username ?? null, lastSyncAt: data.lastSyncAt ?? null, lastSyncError: data.lastSyncError ?? null, expiresAt: data.expiresAt ?? null });
       } catch {
         if (activo) setEstado({ connected: false, username: null });
       } finally {
@@ -79,13 +88,54 @@ export function ConectarInstagramCard({ clientId, accent }: { clientId: string; 
     window.location.href = url.toString();
   };
 
+  /** "Actualizar ahora": trae las métricas de todas las piezas vinculadas del cliente. */
+  const actualizar = async () => {
+    setSincronizando(true);
+    try {
+      const r = await InstagramApi.sincronizar(clientId);
+      const ids = useContentStore.getState().pieces.filter((p) => p.clientId === clientId && p.igMediaId).map((p) => p.id);
+      replaceMetrics(ids, await ContentMetricsRepo.listByPieceIds(ids));
+      setEstado((e) => (e ? { ...e, lastSyncAt: new Date().toISOString(), lastSyncError: r.errores[0] ?? null } : e));
+      if (r.errores.length) toast.error(`Se actualizaron ${r.piezas}; con error: ${r.errores[0]}`);
+      else toast.success(r.piezas ? `Métricas de ${r.piezas} pieza(s) actualizadas` : 'No hay piezas vinculadas a publicaciones todavía.');
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSincronizando(false);
+    }
+  };
+
   if (loading) return null;
 
   if (estado?.connected) {
+    const vence = estado.expiresAt ? new Date(estado.expiresAt) : null;
+    const venceProntoDias = vence ? Math.ceil((vence.getTime() - Date.now()) / 86400000) : null;
     return (
-      <div className="flex items-center gap-2 text-[12px] rounded-[8px] px-3 py-2" style={{ background: withAlpha('#10B981', 0.12), color: '#34D399' }}>
-        <CheckCircle2 className="h-3.5 w-3.5" />
-        Instagram conectado{estado.username ? ` — @${estado.username}` : ''}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 text-[12px] rounded-[8px] px-3 py-2" style={{ background: withAlpha('#10B981', 0.12), color: '#34D399' }}>
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          Instagram conectado{estado.username ? ` — @${estado.username}` : ''}
+        </div>
+        <button
+          onClick={() => void actualizar()}
+          disabled={sincronizando}
+          title={estado.lastSyncAt ? `Última actualización: ${new Date(estado.lastSyncAt).toLocaleString('es-CO')}` : 'Aún no se ha actualizado'}
+          className="inline-flex items-center gap-1.5 text-[12px] rounded-[8px] border px-3 py-2 hover:brightness-125 disabled:opacity-50"
+          style={{ color: accent, borderColor: withAlpha(accent, 0.4), background: withAlpha(accent, 0.08) }}
+        >
+          {sincronizando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Actualizar ahora
+        </button>
+        {venceProntoDias !== null && venceProntoDias <= 7 && (
+          <div className="flex items-center gap-1.5 text-[12px] rounded-[8px] px-3 py-2" style={{ background: withAlpha('#F59E0B', 0.12), color: '#FBBF24' }}>
+            <AlertTriangle className="h-3.5 w-3.5" />
+            {venceProntoDias <= 0 ? 'El permiso de Instagram venció: vuelve a conectar.' : `El permiso de Instagram vence en ${venceProntoDias} día(s): vuelve a conectar.`}
+          </div>
+        )}
+        {estado.lastSyncError && (
+          <div className="flex items-center gap-1.5 text-[11px] text-status-danger" title={estado.lastSyncError}>
+            <AlertTriangle className="h-3.5 w-3.5" /> Última actualización con errores
+          </div>
+        )}
       </div>
     );
   }

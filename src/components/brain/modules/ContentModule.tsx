@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  LayoutGrid, CalendarDays, Plus, X, Sparkles, Trash2, Save,
+  LayoutGrid, CalendarDays, Plus, X, Sparkles, Trash2, Save, CopyPlus, BookOpen,
   ChevronLeft, ChevronRight, Magnet, Upload, ArrowRight, ChevronDown, Check,
 } from 'lucide-react';
 import { ImportarContenidoCSVModal } from './ImportarContenidoCSVModal';
 import { ContentMetricsPanel } from './ContentMetricsPanel';
 import { ContentResultsTab } from './ContentResultsTab';
 import { ContentPiecesGrid } from './ContentPiecesGrid';
+import { ContentPublicacionPanel } from './ContentPublicacionPanel';
+import { ContentHooksBank } from './ContentHooksBank';
 import { DIAS_ATASCADA, ESTADOS_ABIERTOS, diasEnPipeline, estaAtascada } from '@/utils/contentPipeline';
 import {
   startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays,
@@ -29,6 +31,8 @@ import { Textarea } from '@/components/ui/Textarea';
 import { useContentStore, DATE_FIELD_LABEL, STATUS_FLOW, type DateField } from '@/store/useContentStore';
 import { toast } from '@/store/useToastStore';
 import { generateContentCopy } from '@/services/claudeApi';
+import { ContentRepo } from '@/services/repositories';
+import { InstagramApi } from '@/services/instagramApi';
 import { withAlpha } from '@/utils/colorGenerator';
 import { cn } from '@/utils/cn';
 import { genId } from '@/utils/id';
@@ -830,6 +834,7 @@ function ContentDrawer({
   const add = useContentStore((s) => s.add);
   const update = useContentStore((s) => s.update);
   const remove = useContentStore((s) => s.remove);
+  const replaceLocal = useContentStore((s) => s.replaceLocal);
   const accent = client.primaryColor;
   const isNew = !piece;
 
@@ -837,6 +842,7 @@ function ContentDrawer({
     piece ?? buildEmpty(client.id, createAt ?? new Date()),
   );
   const [loading, setLoading] = useState(false);
+  const [verBanco, setVerBanco] = useState(false);
   const allPiecesForKeywordCheck = useContentStore((s) => s.pieces);
 
   const save = () => {
@@ -868,6 +874,34 @@ function ContentDrawer({
     if (!piece) return;
     remove(piece.id);
     toast.success('Pieza eliminada');
+    onClose();
+  };
+
+  /** Duplica para reutilizar en otro formato o red: copia el contenido, no el estado ni lo publicado. */
+  const duplicar = () => {
+    if (!piece) return;
+    const copia: ContentPiece = {
+      ...draft,
+      id: genId(),
+      title: `${draft.title} (copia)`,
+      status: 'not_started',
+      approval: 'pending',
+      manychatKeyword: undefined,
+      igMediaId: undefined,
+      permalink: undefined,
+      approvalToken: undefined,
+      clientFeedback: undefined,
+      approvalNotes: undefined,
+      approvedBy: undefined,
+      publishAt: undefined,
+      publishError: undefined,
+      publishedVia: undefined,
+      mediaUrls: undefined,
+      duplicatedFrom: piece.id,
+      createdAt: new Date().toISOString(),
+    };
+    add(copia);
+    toast.success('Pieza duplicada. Cámbiale formato o red en la copia.');
     onClose();
   };
 
@@ -1004,6 +1038,18 @@ function ContentDrawer({
               disabled={readOnly}
             />
           )}
+          {(draft.ctaType === 'comment_info' || draft.ctaType === 'dm_keyword') && draft.manychatKeyword && !readOnly && (
+            <button
+              type="button"
+              onClick={() => void InstagramApi.manychatUrl(client.id)
+                .then(({ url }) => navigator.clipboard.writeText(url))
+                .then(() => toast.success('URL copiada. En ManyChat: flujo de la palabra → Acción "Solicitud externa" → POST a esta URL con el cuerpo que indica la guía.'))
+                .catch((e) => toast.error((e as Error).message))}
+              className="text-[11px] underline text-text-secondary -mt-2"
+            >
+              Copiar URL para ManyChat
+            </button>
+          )}
 
           <SectionLabel>Contenido</SectionLabel>
           {/* Botón generar IA — produce script + caption en una sola llamada */}
@@ -1024,11 +1070,57 @@ function ContentDrawer({
             </div>
           )}
 
+          {/* Estructura del guion: hook → cuerpo → CTA */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-text-secondary">🪝 Hook <span className="text-text-muted font-normal">(primeros 3 segundos)</span></label>
+              <button
+                type="button"
+                onClick={() => setVerBanco((v) => !v)}
+                className="text-[11px] inline-flex items-center gap-1 rounded-md border border-border-subtle px-2 py-0.5 text-text-secondary hover:bg-bg-elevated"
+              >
+                <BookOpen className="h-3 w-3" /> {verBanco ? 'Cerrar banco' : 'Banco de hooks'}
+              </button>
+            </div>
+            <Textarea
+              rows={2}
+              value={draft.hook ?? ''}
+              onChange={(e) => setDraft({ ...draft, hook: e.target.value })}
+              placeholder="La frase que detiene el scroll…"
+              disabled={readOnly}
+            />
+            {verBanco && (
+              <ContentHooksBank
+                clientId={client.id}
+                accent={accent}
+                readOnly={readOnly}
+                sugerencia={draft.hook}
+                onPick={readOnly ? undefined : (t) => { setDraft({ ...draft, hook: t }); setVerBanco(false); }}
+              />
+            )}
+            <label className="text-xs font-medium text-text-secondary block">📖 Cuerpo</label>
+            <Textarea
+              rows={3}
+              value={draft.body ?? ''}
+              onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+              placeholder="El desarrollo: la idea, la historia o el paso a paso…"
+              disabled={readOnly}
+            />
+            <label className="text-xs font-medium text-text-secondary block">🎯 Llamado a la acción</label>
+            <Textarea
+              rows={2}
+              value={draft.ctaText ?? ''}
+              onChange={(e) => setDraft({ ...draft, ctaText: e.target.value })}
+              placeholder={draft.manychatKeyword ? `Comenta ${draft.manychatKeyword.toUpperCase()} y te lo mando…` : 'Qué quieres que haga la persona al terminar…'}
+              disabled={readOnly}
+            />
+          </div>
+
           {/* Guion / Script — para el equipo, no se publica */}
           <div>
             <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              🎬 Guion / Script
-              <span className="text-text-muted font-normal ml-1">(qué decir o grabar — para el equipo)</span>
+              🎬 Notas de guion
+              <span className="text-text-muted font-normal ml-1">(tomas, transiciones, indicaciones — para el equipo)</span>
             </label>
             <Textarea
               rows={5}
@@ -1144,6 +1236,23 @@ function ContentDrawer({
             disabled={readOnly}
           />
 
+          {!isNew && (
+            <>
+              <SectionLabel>Aprobación y publicación</SectionLabel>
+              <ContentPublicacionPanel
+                piece={{ ...piece!, ...draft }}
+                accent={accent}
+                readOnly={readOnly}
+                onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+                persistir={async () => {
+                  // Publicar usa lo guardado en la base: primero se guarda lo que está escrito en el cajón.
+                  await ContentRepo.update(draft.id, draft);
+                  replaceLocal(draft);
+                }}
+              />
+            </>
+          )}
+
           {!isNew && draft.status === 'published' && (
             <>
               <SectionLabel>Métricas orgánicas</SectionLabel>
@@ -1185,10 +1294,10 @@ function ContentDrawer({
 
           <div>
             <label className="text-xs font-medium text-text-secondary mb-1.5 block">
-              Archivo (imagen / video)
+              Referencia de trabajo (Drive)
             </label>
             <Input
-              placeholder="Pega el link de Drive del archivo"
+              placeholder="Link de Drive con el material en bruto o las versiones"
               value={draft.mediaUrl ?? ''}
               onChange={(e) => setDraft({ ...draft, mediaUrl: e.target.value })}
               disabled={readOnly}
@@ -1210,9 +1319,14 @@ function ContentDrawer({
         <footer className="border-t border-border-subtle px-5 py-3 flex items-center justify-between gap-2">
           <div>
             {!readOnly && !isNew && (
-              <Button variant="danger" size="sm" leftIcon={<Trash2 className="h-3.5 w-3.5" />} onClick={del}>
-                Eliminar
-              </Button>
+              <div className="flex gap-2">
+                <Button variant="danger" size="sm" leftIcon={<Trash2 className="h-3.5 w-3.5" />} onClick={del}>
+                  Eliminar
+                </Button>
+                <Button variant="ghost" size="sm" leftIcon={<CopyPlus className="h-3.5 w-3.5" />} onClick={duplicar}>
+                  Duplicar
+                </Button>
+              </div>
             )}
           </div>
           <div className="flex gap-2">

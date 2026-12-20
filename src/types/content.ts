@@ -90,6 +90,38 @@ export interface ContentPiece {
    * sin importar mayúsculas (lo exige un índice en la base).
    */
   manychatKeyword?: string;
+  // ── Entrega final del módulo (migración 069, 20-dic-2026) ──
+  /** Publicación real de Instagram vinculada — de aquí salen las métricas automáticas. */
+  igMediaId?: string;
+  permalink?: string;
+  /** Archivos finales públicos (carrusel = varios, en orden). Los sube la app al almacenamiento. */
+  mediaUrls?: string[];
+  /** Estructura del guion: hook → cuerpo → llamado a la acción. */
+  hook?: string;
+  body?: string;
+  ctaText?: string;
+  /** Pieza de la que se duplicó (reutilizar en otro formato o red). */
+  duplicatedFrom?: string;
+  /** Secreto del enlace de aprobación que se le manda al cliente. */
+  approvalToken?: string;
+  /** Lo que escribió el cliente al aprobar o pedir cambios. */
+  clientFeedback?: string;
+  /** Hora programada de publicación (solo con status 'scheduled'). */
+  publishAt?: string;
+  /** Último fallo al publicar — visible, nunca se reintenta en silencio. */
+  publishError?: string;
+  publishedVia?: 'app' | 'manual';
+}
+
+/** Hook guardado en el banco del cliente (migración 069). */
+export interface ContentHook {
+  id: string;
+  clientId: string;
+  text: string;
+  category?: string;
+  notes?: string;
+  createdBy?: string;
+  createdAt: string;
 }
 
 export const CONTENT_STATUS_META: Record<

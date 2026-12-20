@@ -232,7 +232,10 @@ export async function sincronizarCliente(admin: SupabaseClient, clientId: string
   if (error) throw new Error(error.message);
   const errores: string[] = [...erroresImport];
   let ok = 0;
-  for (const p of piezas ?? []) {
+  // En paralelo de a 8: una por una, 50 publicaciones pasaban de los 60 s
+  // que permite Vercel (medido el 20-dic-2026, FUNCTION_INVOCATION_TIMEOUT).
+  const lista = piezas ?? [];
+  const procesar = async (p: { id: string; title: string; ig_media_id: string | null }) => {
     try {
       await guardarMetricas(admin, p.id, await leerMetricas(c, p.ig_media_id as string));
       ok++;
@@ -246,6 +249,9 @@ export async function sincronizarCliente(admin: SupabaseClient, clientId: string
     } catch (e) {
       errores.push(`${p.title}: ${(e as Error).message}`);
     }
+  };
+  for (let i = 0; i < lista.length; i += 8) {
+    await Promise.all(lista.slice(i, i + 8).map(procesar));
   }
   await admin.from('meta_instagram_connections').update({
     last_sync_at: new Date().toISOString(),

@@ -3,7 +3,7 @@
 Transcribe el HOOK real (primeros segundos) de los reels publicados de un
 cliente y lo guarda en content_pieces.hook con hook_fuente='transcripcion'.
 
-Uso: python3 scripts/contenido/transcribir_hooks.py <client_id>
+Uso: python3 scripts/contenido/transcribir_hooks.py [client_id …]  (sin id = todos los conectados)
 Requiere: ffmpeg, whisper-cli (brew install whisper-cpp), modelo en
 ~/.cache/whisper-models/ggml-large-v3-turbo-q5_0.bin y SUPABASE_ACCESS_TOKEN
 (en ~/.config/project360/supabase.env). Corre en el Mac: Vercel no tiene
@@ -16,11 +16,20 @@ import json, os, subprocess, sys, tempfile, urllib.request
 
 MODELO = os.path.expanduser('~/.cache/whisper-models/ggml-large-v3-turbo-q5_0.bin')
 
+PROYECTO = 'qkdjviputxubaksdgakg'
+
 def sql(q):
-    r = subprocess.run(['supabase', 'db', 'query', '--linked', q], capture_output=True, text=True,
-                       cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-    if r.returncode != 0: raise SystemExit(r.stderr[-500:])
-    return json.loads(r.stdout).get('rows', [])
+    """Consulta por la Management API de Supabase (no depende de la carpeta del
+    proyecto: la tarea de launchd no puede leer ~/Desktop por la privacidad de macOS)."""
+    req = urllib.request.Request(
+        f'https://api.supabase.com/v1/projects/{PROYECTO}/database/query',
+        data=json.dumps({'query': q}).encode(),
+        headers={'Authorization': 'Bearer ' + os.environ['SUPABASE_ACCESS_TOKEN'],
+                 'Content-Type': 'application/json', 'User-Agent': 'project360-hooks'},
+        method='POST')
+    with urllib.request.urlopen(req, timeout=60) as r:
+        out = json.loads(r.read() or b'[]')
+    return out if isinstance(out, list) else out.get('rows', [])
 
 def lit(s): return "'" + s.replace("'", "''") + "'"
 
@@ -50,10 +59,14 @@ def es_alucinacion(t):
     n = re.sub(r'[^a-z ]', '', ''.join(c for c in n if not unicodedata.combining(c))).strip()
     return n in ALUCINACIONES or len(n.split()) < 3
 
-def main(client_id):
+def main(client_id, dias=7):
+    # Solo reels recientes sin hook real: los viejos ya se procesaron y una
+    # pasada completa tarda ~7 min. Para reprocesar todo: TODOS=1 en el entorno.
+    if os.environ.get('TODOS') == '1': dias = 36500
     piezas = sql(f"""select id, title, ig_media_url from content_pieces
         where client_id={lit(client_id)} and ig_media_url is not null and format in ('reel','video')
-        and (hook is null or hook='' or hook_fuente in ('caption','transcripcion'))""")
+        and (hook is null or hook='' or hook_fuente='caption')
+        and publish_date > now() - interval '{dias} days'""")
     print(f'{len(piezas)} reels por transcribir')
     for p in piezas:
         with tempfile.TemporaryDirectory() as tmp:
@@ -69,4 +82,9 @@ def main(client_id):
         print('  ✓', p['title'][:35], '→', hook[:90])
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    # Sin argumento: todos los clientes con Instagram conectado (lo que corre
+    # la tarea diaria de launchd, scripts/contenido/transcribir_hooks_diario.sh).
+    ids = sys.argv[1:] or [r['client_id'] for r in sql('select client_id from meta_instagram_connections')]
+    for cid in ids:
+        print(f'— cliente {cid}')
+        main(cid)

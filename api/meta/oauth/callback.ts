@@ -80,25 +80,56 @@ export default async function handler(req: Request): Promise<Response> {
       return volver(clientId, 'error', `No se pudo intercambiar el código de autorización. Meta dice: ${motivo || 'sin detalle'}`);
     }
 
-    // 2. Cuenta de Instagram asignada (en login unificado /me es el usuario
-    //    del sistema, no la cuenta de Instagram)
-    const cuentasRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me/assigned_instagram_accounts?access_token=${encodeURIComponent(tok.access_token)}`);
-    const cuentas = await cuentasRes.json();
-    const igId: string | undefined = cuentas?.data?.[0]?.id;
-    if (!cuentasRes.ok || !igId) {
-      console.error('[meta-oauth] sin cuenta de Instagram asignada', cuentas);
-      return volver(clientId, 'error', 'Se autorizó, pero Meta no devolvió ninguna cuenta de Instagram.');
-    }
-    if ((cuentas.data?.length ?? 0) > 1) {
-      console.warn('[meta-oauth] varias cuentas asignadas, se toma la primera', cuentas.data);
+    // 1b. Si es un token de usuario corto, pasarlo a largo (60 días). Con el
+    //     login de usuario del sistema esto falla y se conserva el original.
+    let accessToken: string = tok.access_token;
+    let expiresIn: number | undefined = tok.expires_in;
+    try {
+      const largoUrl = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/oauth/access_token`);
+      largoUrl.searchParams.set('grant_type', 'fb_exchange_token');
+      largoUrl.searchParams.set('client_id', appId);
+      largoUrl.searchParams.set('client_secret', appSecret);
+      largoUrl.searchParams.set('fb_exchange_token', accessToken);
+      const lr = await fetch(largoUrl);
+      const lj = await lr.json();
+      if (lr.ok && lj.access_token) { accessToken = lj.access_token; expiresIn = lj.expires_in; }
+    } catch { /* se queda el token original */ }
+    const t = encodeURIComponent(accessToken);
+
+    // 2. Cuenta de Instagram. La app usa "Inicio de sesión con Facebook para
+    //    empresas" (20-dic-2026, visto en el panel de Meta): la cuenta cuelga de
+    //    una Página de Facebook → /me/accounts. Si no aparece por ahí (login de
+    //    usuario del sistema), se prueba /me/assigned_instagram_accounts.
+    let igId: string | undefined;
+    let username: string | undefined;
+    const paginasRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me/accounts?fields=name,instagram_business_account{id,username}&limit=100&access_token=${t}`);
+    const paginas = await paginasRes.json();
+    const conIg = (paginas?.data ?? []).filter((p: any) => p?.instagram_business_account?.id);
+    if (conIg.length) {
+      igId = conIg[0].instagram_business_account.id;
+      username = conIg[0].instagram_business_account.username;
+      if (conIg.length > 1) console.warn('[meta-oauth] varias páginas con Instagram, se toma la primera', conIg.map((p: any) => p.name));
+    } else {
+      const asigRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me/assigned_instagram_accounts?access_token=${t}`);
+      const asig = await asigRes.json();
+      igId = asig?.data?.[0]?.id;
+      username = asig?.data?.[0]?.username;
+      if (!igId) {
+        console.error('[meta-oauth] sin cuenta de Instagram', { paginas, asig });
+        const motivo = String(paginas?.error?.message ?? asig?.error?.message ?? '').slice(0, 160);
+        return volver(clientId, 'error', `Se autorizó, pero Meta no devolvió ninguna cuenta de Instagram. Revisa que al aceptar marcaste tu Página y tu Instagram.${motivo ? ' Meta dice: ' + motivo : ''}`);
+      }
     }
 
     // 3. Username (solo para mostrar)
-    const perfilRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${igId}?fields=id,username&access_token=${encodeURIComponent(tok.access_token)}`);
-    const perfilJson = await perfilRes.json();
-    if (!perfilRes.ok) console.warn('[meta-oauth] no se pudo leer username', perfilJson);
-    const perfil = { id: igId, username: (perfilJson?.username as string | undefined) ?? cuentas.data[0].username };
-    const largo = { access_token: tok.access_token as string, expires_in: tok.expires_in as number | undefined };
+    if (!username) {
+      const perfilRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${igId}?fields=id,username&access_token=${t}`);
+      const perfilJson = await perfilRes.json();
+      if (!perfilRes.ok) console.warn('[meta-oauth] no se pudo leer username', perfilJson);
+      username = perfilJson?.username;
+    }
+    const perfil = { id: igId, username };
+    const largo = { access_token: accessToken, expires_in: expiresIn };
 
     // 4. Guardar la conexión
     const supaUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;

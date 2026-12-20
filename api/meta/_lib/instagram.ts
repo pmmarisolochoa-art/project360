@@ -97,7 +97,7 @@ function columnasMedio(m: Pick<MediaIG, 'thumbnail' | 'mediaUrl' | 'mediaType'>)
 // ── Métricas ──
 
 const METRICAS: Record<string, string[]> = {
-  REELS: ['reach', 'views', 'likes', 'comments', 'shares', 'saved', 'ig_reels_avg_watch_time'],
+  REELS: ['reach', 'views', 'likes', 'comments', 'shares', 'saved', 'follows', 'profile_visits', 'ig_reels_avg_watch_time', 'reels_skip_rate'],
   FEED: ['reach', 'views', 'likes', 'comments', 'shares', 'saved', 'profile_visits', 'follows'],
   STORY: ['reach', 'views', 'replies', 'shares', 'follows', 'profile_visits'],
 };
@@ -148,6 +148,7 @@ export async function guardarMetricas(admin: SupabaseClient, pieceId: string, m:
     profile_visits: m.profile_visits ?? null,
     follows: m.follows ?? null,
     replies: m.replies ?? null,
+    skip_rate: m.reels_skip_rate ?? null,
     avg_watch_time_seconds: m.ig_reels_avg_watch_time != null ? Math.round(m.ig_reels_avg_watch_time / 100) / 10 : null,
   };
   const { data: existente } = await admin

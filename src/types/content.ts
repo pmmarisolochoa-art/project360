@@ -1,6 +1,29 @@
 export type ContentPlatform = 'instagram' | 'tiktok' | 'youtube' | 'linkedin' | 'facebook';
 export type ContentFormat = 'reel' | 'post' | 'story' | 'video' | 'carousel' | 'short';
 
+export type HookTipo =
+  | 'pregunta' | 'contraintuitivo' | 'dolor' | 'historia' | 'numero'
+  | 'frase_comun' | 'promesa' | 'confesion' | 'otro';
+
+export const HOOK_TIPO_LABEL: Record<HookTipo, string> = {
+  pregunta: '❓ Pregunta',
+  contraintuitivo: '🔄 Contraintuitivo',
+  dolor: '💢 Dolor / frustración',
+  historia: '📖 Historia personal',
+  numero: '🔢 Número o lista',
+  frase_comun: '💬 Frase que todos dicen',
+  promesa: '🎯 Promesa / beneficio',
+  confesion: '🤫 Confesión',
+  otro: '• Otro',
+};
+
+/**
+ * Fuente del texto del hook. 'caption' es solo un respaldo (el hook dicho
+ * en el video puede no estar en el caption), por eso NO entra al ranking.
+ */
+export type HookFuente = 'transcripcion' | 'drive' | 'guion' | 'caption' | 'manual';
+export const HOOK_FUENTE_REAL: HookFuente[] = ['transcripcion', 'drive', 'guion', 'manual'];
+
 export type CtaType =
   | 'lead_magnet'      // descargar gratis / link en bio
   | 'buy_now'          // comprar ya / catálogo
@@ -111,6 +134,10 @@ export interface ContentPiece {
   ctaText?: string;
   /** Pieza de la que se duplicó (reutilizar en otro formato o red). */
   duplicatedFrom?: string;
+  /** Patrón del hook (ver HOOK_TIPOS) — para medir qué patrón funciona. */
+  hookTipo?: HookTipo;
+  /** De dónde salió el texto del hook. Solo el hook real entra al ranking. */
+  hookFuente?: HookFuente;
   /** Secreto del enlace de aprobación que se le manda al cliente. */
   approvalToken?: string;
   /** Lo que escribió el cliente al aprobar o pedir cambios. */
@@ -200,6 +227,8 @@ export interface ContentMetricSnapshot {
   // solo video/reel
   videoDurationSeconds?: number;
   avgWatchTimeSeconds?: number;
+  /** % de cuentas que saltaron el reel en los primeros 3 s (Meta `reels_skip_rate`). */
+  skipRate?: number;
   // solo historia (por frame)
   exits?: number;
   replies?: number;

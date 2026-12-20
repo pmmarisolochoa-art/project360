@@ -155,7 +155,7 @@ export function ContentHooksCtaTab({
       {(porConfirmar.length > 0 || sinVoz > 0) && (
         <Seccion
           titulo={`✍️ Por confirmar (${porConfirmar.length})`}
-          sub="Reels donde no se pudo transcribir el audio (música con derechos). El hook mostrado sale del caption: si es lo que dijiste al inicio, confírmalo; si no, corrígelo. Solo así entra al ranking."
+          sub="Reels donde el hook no salió del audio (música con derechos, o canción/sin voz al inicio). El texto mostrado sale del caption: si es lo que dijiste o escribiste en pantalla al inicio, confírmalo; si no, corrígelo. Solo así entra al ranking."
         >
           {porConfirmar.length === 0 ? null : (
             <ul className="divide-y divide-border-subtle">
@@ -163,7 +163,10 @@ export function ContentHooksCtaTab({
                 <li key={m.piece.id} className="py-2 flex items-start gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="text-[12.5px] text-text-primary">«{m.piece.hook}»</div>
-                    <div className="text-[10.5px] text-text-muted mt-0.5">{fecha(m.piece.publishDate)} · retención {Math.round(100 - (m.skipRate ?? 0))}%</div>
+                    <div className="text-[10.5px] text-text-muted mt-0.5">
+                      {fecha(m.piece.publishDate)} ·{' '}
+                      {m.alcance >= ALCANCE_MINIMO ? `retención ${Math.round(100 - (m.skipRate ?? 0))}%` : `poco alcance (${m.alcance}), no entra al ranking`}
+                    </div>
                   </div>
                   {!readOnly && (
                     <div className="flex gap-1 shrink-0">

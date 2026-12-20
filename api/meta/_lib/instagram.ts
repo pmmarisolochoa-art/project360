@@ -16,7 +16,6 @@
  * Si Meta rechaza la lista completa, se piden una por una y se omite la que
  * falle (no se inventa ningún valor).
  */
-import { clasificarPiezas } from './clasificar.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const GRAPH = 'https://graph.facebook.com/v21.0';
@@ -356,10 +355,6 @@ export async function sincronizarCliente(admin: SupabaseClient, clientId: string
   };
   for (let i = 0; i < lista.length; i += 12) {
     await Promise.all(lista.slice(i, i + 12).map(procesar));
-  }
-  if (!soloPieceId) {
-    try { await clasificarPiezas(admin, clientId); }
-    catch (e) { errores.push((e as Error).message); }
   }
   await admin.from('meta_instagram_connections').update({
     last_sync_at: new Date().toISOString(),

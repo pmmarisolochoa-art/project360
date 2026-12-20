@@ -16,6 +16,7 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { capturarHistorias, getConexion, publicarPieza, sincronizarCliente } from '../meta/_lib/instagram.js';
+import { clasificarPiezas } from '../meta/_lib/clasificar.js';
 
 async function handler(req: Request): Promise<Response> {
   const auth = req.headers.get('authorization') || '';
@@ -66,6 +67,14 @@ async function handler(req: Request): Promise<Response> {
       } catch (e) { historias[client_id] = { error: (e as Error).message }; }
     }
     informe.historias = historias;
+
+    // Clasificación de hooks y CTA de piezas nuevas (lote pequeño por pasada).
+    const clasificadas: Record<string, unknown> = {};
+    for (const { client_id } of conexiones ?? []) {
+      try { clasificadas[client_id] = await clasificarPiezas(admin, client_id); }
+      catch (e) { clasificadas[client_id] = { error: (e as Error).message }; }
+    }
+    informe.clasificadas = clasificadas;
   }
 
   // 3. Métricas diarias (incluye historias, dentro de sincronizarCliente)

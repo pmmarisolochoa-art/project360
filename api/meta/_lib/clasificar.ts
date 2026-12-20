@@ -2,7 +2,9 @@
  * Clasificación de hooks y CTA (20-dic-2026, "medir y replicar los hooks y
  * CTA que mejores resultados tienen").
  *
- * Corre en cada sincronización para las piezas que aún no tienen tipo:
+ * Corre cada 10 min (pg_cron → /api/cron/contenido?modo=publicar), un lote
+ * de 20 piezas sin tipo por pasada. No va dentro de la sincronización diaria
+ * porque juntas pasaban los 60 s de Vercel (medido el 20-dic-2026).
  *  - hook_tipo: patrón del hook (se clasifica el hook real si existe; si no,
  *    la primera línea del caption, marcada hook_fuente='caption', que NO
  *    entra al ranking porque puede no ser lo que se dijo en el video).
@@ -31,7 +33,7 @@ export async function clasificarPiezas(admin: SupabaseClient, clientId: string):
     .select('id, hook, hook_fuente, caption, format')
     .eq('client_id', clientId).eq('status', 'published')
     .or('hook_tipo.is.null,cta_type.is.null')
-    .limit(40);
+    .limit(20);
   if (!piezas?.length) return 0;
 
   let n = 0;

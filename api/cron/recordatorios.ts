@@ -26,6 +26,16 @@ function coDate(d: Date): string {
   return new Date(d.getTime() + CO_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/**
+ * Clientes SIN recordatorios automáticos (pausa decidida por la founder el
+ * 20-dic-2026): son clientes de Ikigai, cuyo equipo ya recibe los avisos de su
+ * propia plataforma; con las tareas del lanzamiento de David cargadas les
+ * llegarían correos duplicados. Por NOMBRE, igual que CLIENTES_CON_DAILY (los
+ * UUID cambian entre local y producción).
+ * REACTIVAR: quitar el nombre de esta lista, commit y push.
+ */
+const CLIENTES_SIN_RECORDATORIOS = ['Ikigai Agencia', 'David Guerrero', 'Andrea Torres'];
+
 interface TaskRow {
   id: string;
   client_id: string;
@@ -44,7 +54,11 @@ export default async function handler(req: Request): Promise<Response> {
   const cronSecret = process.env.CRON_SECRET;
 
   // Diagnóstico seguro (no revela valores): /api/cron/recordatorios?debug=1
-  const debug = new URL(req.url).searchParams.get('debug') === '1';
+  const params = new URL(req.url).searchParams;
+  const debug = params.get('debug') === '1';
+  // Prueba en seco (?seco=1, exige CRON_SECRET): calcula a quién se le
+  // escribiría y NO envía nada.
+  const seco = params.get('seco') === '1';
   if (debug) {
     const authRaw = req.headers.get('authorization') || '';
     const received = authRaw.replace(/^Bearer\s+/i, '').trim();
@@ -57,6 +71,7 @@ export default async function handler(req: Request): Promise<Response> {
       fromSet: !!process.env.RESEND_FROM,
       supabaseSet: !!(url && serviceKey),
       ghlSet: ghlConfigured(),
+      clientesSinRecordatorios: CLIENTES_SIN_RECORDATORIOS,
     });
   }
 
@@ -85,7 +100,13 @@ export default async function handler(req: Request): Promise<Response> {
     .not('due_date', 'is', null);
   if (tErr) return json({ error: `tasks: ${tErr.message}` }, 500);
 
-  const tasks = (tasksRaw ?? []) as TaskRow[];
+  const normNombre = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const pausados = new Set(CLIENTES_SIN_RECORDATORIOS.map(normNombre));
+  const { data: clientesRaw, error: cErr } = await admin.from('clients').select('id, name');
+  if (cErr) return json({ error: `clients: ${cErr.message}` }, 500);
+  const excluidos = new Set((clientesRaw ?? []).filter((c) => pausados.has(normNombre(String(c.name ?? '')))).map((c) => c.id as string));
+
+  const tasks = ((tasksRaw ?? []) as TaskRow[]).filter((t) => !excluidos.has(t.client_id));
   // Solo las que vencen hoy o en 2 días (por fecha calendario en Colombia).
   const relevant = tasks
     .map((t) => ({ t, due: t.due_date ? coDate(new Date(t.due_date)) : null }))
@@ -146,6 +167,18 @@ export default async function handler(req: Request): Promise<Response> {
       bucket.items.push({ title: t.title, when, clientId: t.client_id, taskId: t.id });
       byEmail.set(r.email, bucket);
     }
+  }
+
+  if (seco) {
+    return json({
+      seco: true,
+      clientesExcluidos: (clientesRaw ?? []).filter((c) => excluidos.has(c.id as string)).map((c) => c.name),
+      personas: [...byEmail.entries()].map(([email, b]) => ({
+        email: email.replace(/^(.).*(@.*)$/, '$1***$2'),
+        tareas: b.items.length,
+        clientes: [...new Set(b.items.map((i) => (clientesRaw ?? []).find((c) => c.id === i.clientId)?.name))],
+      })),
+    });
   }
 
   if (byEmail.size === 0) {

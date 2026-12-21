@@ -2,13 +2,16 @@
 
 ## Resumen
 
-Ayer entraron **16 commits de Contenido/Meta** (unas 2.900 líneas: publicar y programar en Instagram, aprobación por enlace, historias, hooks y CTA) y uno de recordatorios. Encontré **4 hallazgos nuevos**: 1 de pérdida de datos (las 99 piezas de Alejo ya no están en la base), 1 de permisos (un miembro de solo lectura puede publicar en el Instagram real del cliente) y 2 de prioridad 3. No reproduje nada en producción: todo sale de leer el código y el historial.
+Ayer entraron **16 commits de Contenido/Meta** (unas 2.900 líneas: publicar y programar en Instagram, aprobación por enlace, historias, hooks y CTA) y uno de recordatorios. Encontré **4 hallazgos nuevos**, de los que quedan 3 abiertos: el de pérdida de datos (las 99 piezas de Alejo) se cerró porque la founder confirmó que las borró a propósito. Siguen 1 de permisos (un miembro de solo lectura puede publicar en el Instagram real del cliente) y 2 de prioridad 3. No reproduje nada en producción: todo sale de leer el código y el historial.
 
 ---
 
 ## Hallazgos nuevos
 
-### [1] Las 99 piezas de contenido de Alejo ya no existen y no hay respaldo
+### ~~[1] Las 99 piezas de contenido de Alejo ya no existen y no hay respaldo~~ — CERRADO
+**Resuelto el mismo 21-dic:** la founder confirmó que las borró a propósito. No hubo pérdida de datos. Lo único que sigue en pie es que Supabase no tiene respaldos, y eso ya lo recoge la regla propuesta R-58.
+
+*Texto original del hallazgo:*
 **Dónde:** `Historial_Decisiones_Project360.md:1677-1679` (lo anotó otra terminal y todavía no está commiteado). El código solo tiene dos caminos que borran piezas: `repositories.ts:549` (una por id; el borrado en lote de `ContentModule.tsx:76-81` lo repite en bucle) y el borrado en cascada al eliminar el cliente (`005_remaining_tables.sql:32`, `on delete cascade`).
 **Qué pasa:** según las estadísticas de Postgres, en `content_pieces` se insertaron 107 filas y se borraron 107. Las 99 piezas que se importaron de "Cerebro Alejo" el 22-oct ya no están. El plan de Supabase no tiene respaldos. Leyendo el código no se sabe qué las borró. Hay dos sospechosos: el borrado en lote (pide confirmación) o que se haya eliminado y vuelto a crear un cliente "Alejo Luengas". El 17-dic se creó "Alejo Luengas Racing (US)", así que conviene revisarlo. Desde el 20-dic, además, cuelgan de cada cliente sus hooks (`content_hooks`, también en cascada), métricas e historias que ya no se pueden pedir otra vez a Meta.
 **Regla:** R-05 (mismo patrón que el riesgo de borrar en cascada que ya está anotado) y R-13.

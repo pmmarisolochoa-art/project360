@@ -11,6 +11,7 @@
  * necesita otra ronda, genera un enlace nuevo.
  */
 import { createClient } from '@supabase/supabase-js';
+import { estadoTrasAprobacion } from '../../src/utils/contentAprobacion';
 
 export const config = { runtime: 'edge' };
 
@@ -61,10 +62,11 @@ export default async function handler(req: Request): Promise<Response> {
   if (decision === 'cambios' && !comentario) return json({ error: 'Cuéntanos qué cambiarías.' }, 400);
 
   const ahora = new Date().toISOString();
+  const estadoNuevo = estadoTrasAprobacion(p.status, decision === 'aprobar' ? 'aprobada' : 'cambios');
   const { error } = await admin.from('content_pieces').update({
     approval: decision === 'aprobar' ? 'approved' : 'rejected',
-    // No retroceder una pieza ya programada o publicada: solo cambia el estado si sigue en producción.
-    ...(p.status === 'published' || p.status === 'scheduled' ? {} : { status: decision === 'aprobar' ? 'approved' : 'rejected' }),
+    // No retrocede una pieza programada o publicada (regla única en src/utils/contentAprobacion.ts).
+    ...(estadoNuevo ? { status: estadoNuevo } : {}),
     client_feedback: comentario || null,
     approval_notes: decision === 'cambios' ? `Cliente pidió cambios: ${comentario}` : null,
     approval_date: ahora,

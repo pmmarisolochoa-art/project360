@@ -51,3 +51,45 @@ export async function callerCanAccessClient(
     .in('id', clientIds);
   return (misClientes ?? []).some((c) => c.agency_id === cliente.agency_id);
 }
+
+/**
+ * ¿Puede `userId` ESCRIBIR en nombre del cliente `clientId` (publicar en su
+ * Instagram, vincular/desvincular piezas, sincronizar)? Auditoría 21-dic-2026,
+ * hallazgo [2].
+ *
+ * Misma regla que la base aplica con RLS: dueña de la agencia del cliente, o
+ * miembro asignado a ese cliente con `access_level = 'editor'` (igual que
+ * `is_client_editor`, migraciones 018/018b). Un `viewer` NO, y Dirección por
+ * ser Dirección tampoco (R-12: lee todo, no administra).
+ *
+ * Es una función APARTE a propósito: `callerCanAccessClient` (lectura) la usan
+ * métricas, campañas y estado de Instagram, que Dirección sí debe ver.
+ */
+export async function callerCanEditClient(
+  admin: SupabaseClient,
+  userId: string,
+  clientId: string,
+): Promise<boolean> {
+  const { data: cliente } = await admin
+    .from('clients')
+    .select('agency_id')
+    .eq('id', clientId)
+    .maybeSingle();
+  if (!cliente?.agency_id) return false;
+
+  const { data: agency } = await admin
+    .from('agencies')
+    .select('owner_id')
+    .eq('id', cliente.agency_id)
+    .maybeSingle();
+  if (agency?.owner_id === userId) return true;
+
+  const { data: editor } = await admin
+    .from('team_members')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('client_id', clientId)
+    .eq('access_level', 'editor')
+    .limit(1);
+  return (editor ?? []).length > 0;
+}

@@ -11,7 +11,7 @@
  * vercel.json. El token nunca sale de aquí.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { callerCanAccessClient } from './_lib/clientAccess.js';
+import { callerCanAccessClient, callerCanEditClient } from './_lib/clientAccess.js';
 import { getConexion, listarMedia, sincronizarCliente, publicarPieza, MetaError } from './_lib/instagram.js';
 
 const CORS = {
@@ -64,7 +64,7 @@ async function handler(req: Request): Promise<Response> {
 
     if (accion === 'sincronizar') {
       const clientId = String(body.clientId || '');
-      if (!(await callerCanAccessClient(admin, userId, clientId))) return json({ error: 'No tienes acceso a este cliente.' }, 403);
+      if (!(await callerCanEditClient(admin, userId, clientId))) return json({ error: 'Tu acceso a este cliente es de solo lectura.' }, 403);
       const r = await sincronizarCliente(admin, clientId, body.pieceId ? String(body.pieceId) : undefined);
       return json(r);
     }
@@ -72,7 +72,9 @@ async function handler(req: Request): Promise<Response> {
     const pieceId = String(body.pieceId || '');
     const pieza = await cargarPieza(admin, pieceId);
     if (!pieza) return json({ error: 'Pieza no encontrada.' }, 404);
-    if (!(await callerCanAccessClient(admin, userId, pieza.client_id))) return json({ error: 'No tienes acceso a este cliente.' }, 403);
+    // vincular / desvincular / publicar escriben (y publicar sale en el Instagram
+    // real del cliente): exigen permiso de EDICIÓN, no solo de lectura.
+    if (!(await callerCanEditClient(admin, userId, pieza.client_id))) return json({ error: 'Tu acceso a este cliente es de solo lectura.' }, 403);
 
     if (accion === 'vincular') {
       const igMediaId = String(body.igMediaId || '');

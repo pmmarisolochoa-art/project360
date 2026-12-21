@@ -4,7 +4,8 @@ import { es } from 'date-fns/locale';
 import {
   Link2, Copy, RefreshCw, Upload, X, Instagram, Send, CalendarClock, ExternalLink, AlertTriangle, Unlink, Loader2,
 } from 'lucide-react';
-import type { ContentPiece } from '@/types/content';
+import type { ContentPiece, ContentStatus } from '@/types/content';
+import { estadoTrasAprobacion } from '@/utils/contentAprobacion';
 import { useContentStore } from '@/store/useContentStore';
 import { useContentMetricsStore } from '@/store/useContentMetricsStore';
 import { ContentMetricsRepo, getContentPiece } from '@/services/repositories';
@@ -97,7 +98,10 @@ export function ContentPublicacionPanel({
   const enlace = piece.approvalToken ? `${window.location.origin}/client-portal/aprobar/${piece.approvalToken}` : '';
   const crearEnlace = () => {
     const token = genId();
-    cambiar({ approvalToken: token, approval: 'pending', status: 'sent_to_client', clientFeedback: '' });
+    // Una pieza programada o publicada conserva su estado (si no, el cron no la
+    // publica y nadie se entera). Misma regla que el servidor: contentAprobacion.ts.
+    const estado = estadoTrasAprobacion(piece.status, 'enlace_enviado') as ContentStatus | null;
+    cambiar({ approvalToken: token, approval: 'pending', clientFeedback: '', ...(estado ? { status: estado } : {}) });
     const url = `${window.location.origin}/client-portal/aprobar/${token}`;
     void navigator.clipboard.writeText(url).then(() => toast.success('Enlace creado y copiado. Mándaselo al cliente.'));
   };

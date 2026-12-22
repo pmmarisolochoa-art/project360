@@ -46,9 +46,9 @@ Las tareas viven en el espacio general de la agencia. Al entrar por Tareas en el
 
 **R-11 ⚠️ — Toda regla de permisos se prueba ejecutándola con una cuenta real de ese rol.** Escribir la policy y leerla no cuenta como probarla.
 
-**R-12 ⚠️ — Existe un nivel de dirección que ve todo lo del equipo sin administrarlo.**
-Tres niveles: **dueña** (todo, incluida la administración), **dirección** (CEO/CTO: lee todo lo del equipo de su agencia, no administra) y **miembro** (su espacio y sus clientes). Dirección **no ve lo privado** ni entra a Configuración, y la ruta no existe para ellos — esconder el enlace no basta, la URL se escribe a mano.
-*Construido el 19-ago (migración 040), verificado en local: dirección ve los clientes de su agencia, NO ve lo privado y NO cruza a otra agencia. Pasa a ✅ cuando Lorenzo o Juan Camilo entren en producción.*
+**R-12 ⚠️ — Existe un nivel de dirección que ve todo de los clientes de Ikigai, sin administrarlo.**
+Tres niveles: **dueña** (todo, incluida la administración), **dirección** (CEO/CTO, hoy Lorenzo Cadavid y Juan Camilo Correa) y **miembro** (su espacio y sus clientes). **Dirección lee TODO de los clientes de Ikigai** (Ikigai Agencia, David Guerrero, Andrea Torres: casilla `clients.visible_direccion`), **incluido el dinero** (ventas, finanzas, proyección) y el contenido, **en solo lectura**, y **no ve nada de los demás clientes de la agencia** (Alejo, la Marca Personal de la founder, Project360). No ve lo privado (R-06), no entra a Configuración y la ruta no existe para ellos: esconder el enlace no basta. La regla vive en la base (`direccion_ve_cliente()`, migración 074), en los endpoints con llave de servicio (`callerCanAccessClient`) y en la interfaz (`useClientMode().soloLectura`).
+*Historia:* construido el 19-ago (migración 040), alcanzaba toda la agencia y no leía dinero. El 21-dic el auditor encontró que solo leía 4 de 10 módulos. **22-dic: la founder decidió "Director y CEO ven todo, incluido el dinero", acotado a los clientes de Ikigai** (migración 074). Pasa a ✅ cuando Lorenzo o Juan Camilo entren en producción y lo vean.
 
 ---
 
@@ -193,7 +193,7 @@ llevaba meses mal medida.**
 
 | Regla | Hueco | Bloqueado por |
 |---|---|---|
-| R-12 | No existe el rol de dirección — Lorenzo y Juan Camilo no ven el global | Saber si ya son usuarios |
+| R-12 | Dirección (Ikigai, solo lectura) construida; falta verlo con la cuenta de Lorenzo o Juan Camilo | Que uno de ellos entre |
 | R-29 | Paralelo se lee con la sesión personal de la founder | Respuesta de Paralelo |
 | R-32 | 5 interruptores de mentira en Configuración | Pieza 3 (Google Calendar) |
 

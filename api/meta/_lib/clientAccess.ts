@@ -9,8 +9,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * hay que hacerla a mano aquí:
  *   1. Dueño de la agencia del cliente → sí.
  *   2. Miembro de equipo asignado directamente a ese cliente → sí.
- *   3. "Dirección" (es_direccion) de la MISMA agencia del cliente → sí
- *      (ve todos los clientes de su agencia, no solo los suyos asignados).
+ *   3. "Dirección" (es_direccion) de la MISMA agencia del cliente → sí, pero
+ *      solo si el cliente tiene `visible_direccion` (decisión 22-dic-2026:
+ *      Dirección ve los clientes de Ikigai, no toda la agencia). Mismo criterio
+ *      que `direccion_ve_cliente()` en la base (migración 073).
  *   4. Cualquier otro caso → no.
  */
 export async function callerCanAccessClient(
@@ -20,7 +22,7 @@ export async function callerCanAccessClient(
 ): Promise<boolean> {
   const { data: cliente } = await admin
     .from('clients')
-    .select('agency_id')
+    .select('agency_id, visible_direccion')
     .eq('id', clientId)
     .maybeSingle();
   if (!cliente?.agency_id) return false;
@@ -41,7 +43,7 @@ export async function callerCanAccessClient(
   if (memberships.some((m) => m.client_id === clientId)) return true;
 
   const esDireccion = memberships.some((m) => m.es_direccion === true);
-  if (!esDireccion) return false;
+  if (!esDireccion || cliente.visible_direccion !== true) return false;
 
   const clientIds = memberships.map((m) => m.client_id).filter(Boolean);
   if (clientIds.length === 0) return false;

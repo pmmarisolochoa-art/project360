@@ -109,7 +109,7 @@ export function ClientBrainPage() {
   const client = useClientStore((s) => s.clients.find((c) => c.id === id));
   const hydrated = useClientStore((s) => s.hydrated);
   const setCurrentClient = useClientStore((s) => s.setCurrentClient);
-  const { isMember, canEditTasks, hasAccessToClient, departamentos } = useClientMode(id);
+  const { isMember, soloLectura, canEditTasks, hasAccessToClient, departamentos } = useClientMode(id);
 
   // Módulos que este miembro puede abrir, según sus departamentos (misma fuente
   // que el menú BrainNav). El primero permitido es su landing por defecto.
@@ -163,27 +163,27 @@ export function ClientBrainPage() {
 
       <div className="max-w-[1600px] mx-auto px-6 lg:px-8 py-6">
         {module === 'profile' || !module ? (
-          <ProfileModule client={client} readOnly={isMember} />
+          <ProfileModule client={client} readOnly={soloLectura} />
         ) : module === 'tasks' ? (
           <TasksModule client={client} readOnly={!canEditTasks} />
         ) : module === 'ropre' ? (
-          <RopreModule client={client} readOnly={isMember} />
+          <RopreModule client={client} readOnly={soloLectura} />
         ) : module === 'metrics' ? (
-          <MetricsModule client={client} readOnly={isMember} />
+          <MetricsModule client={client} readOnly={soloLectura} />
         ) : module === 'content' ? (
-          <ContentModule client={client} readOnly={isMember} />
+          <ContentModule client={client} readOnly={soloLectura} />
         ) : module === 'team' ? (
-          <TeamModule client={client} readOnly={isMember} />
+          <TeamModule client={client} readOnly={soloLectura} />
         ) : module === 'projections' ? (
-          <ProjectionsModule client={client} readOnly={isMember} />
+          <ProjectionsModule client={client} readOnly={soloLectura} />
         ) : module === 'programs' ? (
-          <ProgramsModule client={client} readOnly={isMember} />
+          <ProgramsModule client={client} readOnly={soloLectura} />
         ) : module === 'meetings' ? (
-          <MeetingsModule client={client} readOnly={isMember} />
+          <MeetingsModule client={client} readOnly={soloLectura} />
         ) : module === 'ventas' ? (
-          <VentasModule client={client} readOnly={isMember && !canEditTasks} />
+          <VentasModule client={client} readOnly={soloLectura && !canEditTasks} />
         ) : module === 'finanzas' ? (
-          <FinanzasModule client={client} readOnly={isMember && !canEditTasks} />
+          <FinanzasModule client={client} readOnly={soloLectura && !canEditTasks} />
         ) : (
           <PlaceholderModule
             title={`${moduleDef.index.toString().padStart(2, '0')} · ${moduleDef.fullLabel}`}
@@ -195,7 +195,7 @@ export function ClientBrainPage() {
       </div>
 
       {/* Agente PM — solo para el owner de la agencia (el cliente no lo usa). */}
-      {!isMember && <AgentPanel client={client} />}
+      {!soloLectura && <AgentPanel client={client} />}
     </div>
   );
 }

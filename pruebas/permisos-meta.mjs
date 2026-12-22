@@ -16,7 +16,12 @@ await build({ entryPoints: [join(aqui, '../api/meta/_lib/clientAccess.ts')], bun
 const { callerCanAccessClient, callerCanEditClient } = await import(pathToFileURL(out).href + '?t=' + Date.now());
 
 const DB = {
-  clients: [{ id: 'C1', agency_id: 'A1' }, { id: 'C2', agency_id: 'A1' }, { id: 'CX', agency_id: 'A2' }],
+  clients: [
+    { id: 'C1', agency_id: 'A1', visible_direccion: true },
+    { id: 'C2', agency_id: 'A1', visible_direccion: true },
+    { id: 'CP', agency_id: 'A1', visible_direccion: false }, // p. ej. la Marca Personal: no es de Ikigai
+    { id: 'CX', agency_id: 'A2', visible_direccion: true },
+  ],
   agencies: [{ id: 'A1', owner_id: 'duena' }, { id: 'A2', owner_id: 'otra' }],
   team_members: [
     { id: 1, user_id: 'editor', client_id: 'C1', access_level: 'editor', es_direccion: false },
@@ -51,6 +56,8 @@ const casos = [
   ['Dirección NO publica en C1', callerCanEditClient, 'direccion', 'C1', false],
   ['Dirección NO publica en C2 (asignada como viewer)', callerCanEditClient, 'direccion', 'C2', false],
   ['Dirección NO ve otra agencia', callerCanAccessClient, 'direccion', 'CX', false],
+  ['Dirección NO ve un cliente fuera de Ikigai (misma agencia)', callerCanAccessClient, 'direccion', 'CP', false],
+  ['dueña SÍ ve el cliente fuera de Ikigai', callerCanAccessClient, 'duena', 'CP', true],
   ['dueña NO publica en otra agencia', callerCanEditClient, 'duena', 'CX', false],
   ['cliente inexistente', callerCanEditClient, 'duena', 'NO', false],
 ];

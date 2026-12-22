@@ -4,6 +4,28 @@
 
 ---
 
+## 2026-12-22 — Reserva anti-doble publicación en Instagram + estado real del cron (auditoría 22-dic)
+
+**Hallazgo [1] (arreglos del 21-dic sin subir): ya estaba resuelto al revisar.** `344da2c` está en `origin/main` (lo subió la misma tanda que el informe `4d0d12d`) y Vercel desplegó `4d0d12d` en verde. No hizo falta push.
+
+**Estado de la base medido, no supuesto** (`supabase db query --linked`, solo lectura):
+- `cron.job` tiene **un solo job**, `contenido-publicar`, `*/10 * * * *`, activo. Como se llama igual que el de la 072, correrla lo reemplaza: **no quedarían dos jobs**.
+- **El secreto `contenido_cron_secret` NO existe en Vault.** La 072 hoy fallaría a propósito con su mensaje. Por eso **no se corrió**: primero la founder tiene que crear el secreto con el mismo valor de `CONTENIDO_CRON_SECRET` de Vercel (el valor no pasa por el asistente).
+
+**Hallazgo [2] — dos corridas podían publicar dos veces la misma pieza** (commit `11536ca`, local, sin subir):
+- `publicarPieza` ahora **reserva la pieza** antes de tocar Meta con un UPDATE condicional (`publicando_desde` null o de hace más de 15 min, y `ig_media_id` null). Postgres serializa dos UPDATE sobre la misma fila, así que solo una corrida recibe la fila. La otra recibe `PublicacionEnCurso`: el cron la salta **sin mandar correo de fallo** y el botón "Publicar" responde 409 "ya se está publicando".
+- Está dentro de `publicarPieza` y no en el cron porque así cubre a la vez los dos crons **y** el botón manual.
+- La reserva se libera siempre (éxito, procesando, error) y **en un update aparte**: si fuera en el mismo update del éxito y la columna faltara, se perdería el `ig_media_id` de un post ya publicado. Si el proceso muere, caduca sola a los 15 min.
+- Si la **migración 073** (columna `publicando_desde`) todavía no corrió, el código publica sin reserva, igual que antes. Así el orden push/migración no puede bloquear publicaciones.
+- `vercel.json`: el cron diario pasa de `0 11` a `5 11 * * *` — complemento, baja la coincidencia pero no la cierra.
+- Prueba `pruebas/reserva-publicacion.mjs` (18 casos, dentro de `test:api`). **Contra el código anterior falla 9 de 18 y reproduce el doble `media_publish`**: la prueba mide el bug, no solo el arreglo.
+
+**Riesgo aceptado:** si una función muere justo después de `media_publish` y antes de guardar el `ig_media_id` (ventana de milisegundos), a los 15 min otra corrida podría volver a publicar. Sin caducidad la pieza quedaría trabada para siempre sin aviso; se eligió la caducidad, como proponía la auditoría.
+
+**Regla R-59 propuesta por la auditoría** ("lo que sale hacia afuera y no se puede deshacer se reserva antes de hacerse"): queda aplicada en el código; **escribirla en `REGLAS_del_Sistema.md` es decisión de la founder**.
+
+---
+
 ## 2026-12-01 — ManyChat conectado a Ventas para Alejo Luengas: cierra el pendiente del 01-oct
 
 **Qué:** la founder configuró a mano, con guía paso a paso, la acción "Solicitud externa" (External Request, en español en su cuenta) dentro del Flow de ManyChat que responde a comentarios de Instagram de Alejo Luengas. Apunta al mismo endpoint genérico `POST /api/v1/leads` (documentado en `integraciones/manychat-leads.md`) con `client_id` fijo de Alejo, `nombre` y `external_id` por variable de ManyChat, y `fuente: "reel"`. **Cero código nuevo** — era 100% configuración, como estaba previsto desde el 01-oct.

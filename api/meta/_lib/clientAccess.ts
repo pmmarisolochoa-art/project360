@@ -12,7 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  *   3. "Dirección" (es_direccion) de la MISMA agencia del cliente → sí, pero
  *      solo si el cliente tiene `visible_direccion` (decisión 22-dic-2026:
  *      Dirección ve los clientes de Ikigai, no toda la agencia). Mismo criterio
- *      que `direccion_ve_cliente()` en la base (migración 073).
+ *      que `direccion_ve_cliente()` en la base (migración 074).
  *   4. Cualquier otro caso → no.
  */
 export async function callerCanAccessClient(

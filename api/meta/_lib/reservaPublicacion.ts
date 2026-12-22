@@ -26,7 +26,7 @@ export class PublicacionEnCurso extends Error {
   constructor() { super('Esta pieza ya se está publicando en este momento. Espera un minuto y recarga.'); }
 }
 
-/** La columna todavía no existe en la base (migración 073 sin correr). */
+/** La columna todavía no existe en la base (migración 074 sin correr). */
 function faltaColumna(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
   return err.code === 'PGRST204' || err.code === '42703' || /publicando_desde/.test(err.message ?? '');
@@ -54,7 +54,7 @@ export async function reservarPieza(admin: SupabaseClient, piezaId: string, ahor
     .select('id, ig_container_id');
   if (error) {
     if (faltaColumna(error)) {
-      console.warn('[publicar] falta la columna publicando_desde (migración 073): se publica sin reserva');
+      console.warn('[publicar] falta la columna publicando_desde (migración 074): se publica sin reserva');
       const { data: fila } = await admin.from('content_pieces').select('ig_container_id').eq('id', piezaId).maybeSingle();
       return { igContainerId: (fila?.ig_container_id as string | null) ?? null, reservada: false };
     }

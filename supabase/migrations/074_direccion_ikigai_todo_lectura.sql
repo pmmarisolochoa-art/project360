@@ -1,5 +1,5 @@
 -- ══════════════════════════════════════════════════════════════════════════
---  073 — Dirección: solo los clientes de Ikigai, con TODO en lectura
+--  074 — Dirección: solo los clientes de Ikigai, con TODO en lectura
 --  (decisión de la founder, 22-dic-2026; actualiza R-12).
 --
 --  ANTES: Dirección (es_direccion) leía clientes, tareas, reuniones, ROPRE y

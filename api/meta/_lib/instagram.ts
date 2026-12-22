@@ -17,6 +17,9 @@
  * falle (no se inventa ningún valor).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { liberarPieza, reservarPieza } from './reservaPublicacion.js';
+
+export { PublicacionEnCurso } from './reservaPublicacion.js';
 
 export const GRAPH = 'https://graph.facebook.com/v21.0';
 
@@ -408,10 +411,14 @@ export type ResultadoPublicar =
  * en silencio.
  */
 export async function publicarPieza(admin: SupabaseClient, p: PiezaPublicable, esperaMs = 40000): Promise<ResultadoPublicar> {
+  // Reserva ANTES del try: si otra corrida ya la tiene, se lanza
+  // PublicacionEnCurso sin escribir publish_error ni borrar su contenedor.
+  const reserva = await reservarPieza(admin, p.id);
   try {
     const c = await getConexion(admin, p.client_id);
     if (!c) throw new Error('Este cliente no tiene Instagram conectado.');
-    let containerId = p.ig_container_id;
+    // El contenedor leído al reservar: el del llamador puede estar viejo.
+    let containerId = reserva.reservada ? reserva.igContainerId : p.ig_container_id;
 
     if (!containerId) {
       const tipo = FORMATO_A_TIPO[p.format] ?? 'IMAGE';
@@ -465,5 +472,9 @@ export async function publicarPieza(admin: SupabaseClient, p: PiezaPublicable, e
     const msg = (e as Error).message.slice(0, 500);
     await admin.from('content_pieces').update({ publish_error: msg, ig_container_id: null }).eq('id', p.id);
     throw e;
+  } finally {
+    // Update aparte a propósito: si fuera en el mismo update del éxito y la
+    // columna faltara, se perdería el ig_media_id de un post ya publicado.
+    if (reserva.reservada) await liberarPieza(admin, p.id);
   }
 }

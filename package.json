@@ -14,7 +14,7 @@
     "test:etapas": "node pruebas/lead-etapa-atomica.mjs",
     "test:sesion": "node pruebas/bootstrap-sesion.mjs",
     "test:cobros": "node pruebas/cobros.mjs",
-    "test:api": "node pruebas/api-v1.mjs && node pruebas/permisos-meta.mjs",
+    "test:api": "node pruebas/api-v1.mjs && node pruebas/permisos-meta.mjs && node pruebas/reserva-publicacion.mjs",
     "test:csv": "node pruebas/csv-clientes.mjs && node pruebas/csv-leads.mjs && node pruebas/exportar-portafolio.mjs && node pruebas/traspaso-datos.mjs && node pruebas/telefono.mjs",
     "test:alias": "node pruebas/alias-personas.mjs",
     "test:daily": "node pruebas/daily-plantilla.mjs",

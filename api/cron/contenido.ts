@@ -11,11 +11,14 @@
  *                    vinculadas. Lo llama Vercel Cron 1 vez al día
  *                    (Authorization: Bearer CRON_SECRET).
  *
+ * Cada pieza se RESERVA antes de publicarse (publicarPieza → reservaPublicacion):
+ * si dos corridas coinciden, solo una publica (auditoría 22-dic, R-59).
+ *
  * Una publicación que falla NO se reintenta sola: queda con publish_error,
  * se ve en la app y se avisa por correo a la dueña de la agencia.
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { capturarHistorias, getConexion, publicarPieza, sincronizarCliente } from '../meta/_lib/instagram.js';
+import { capturarHistorias, getConexion, publicarPieza, PublicacionEnCurso, sincronizarCliente } from '../meta/_lib/instagram.js';
 import { clasificarPiezas } from '../meta/_lib/clasificar.js';
 
 async function handler(req: Request): Promise<Response> {
@@ -43,17 +46,21 @@ async function handler(req: Request): Promise<Response> {
     .limit(10);
   const publicadas: string[] = [];
   const fallidas: string[] = [];
+  const enCurso: string[] = [];
   for (const p of pendientes ?? []) {
     try {
       const r = await publicarPieza(admin, p, 20000);
       if (r.estado === 'publicada') publicadas.push(p.title);
     } catch (e) {
+      // Otra corrida (o una persona) la está publicando: no es un fallo, no se avisa.
+      if (e instanceof PublicacionEnCurso) { enCurso.push(p.title); continue; }
       fallidas.push(`${p.title}: ${(e as Error).message}`);
       await avisarFallo(admin, p.client_id, p.title, (e as Error).message);
     }
   }
   informe.publicadas = publicadas;
   informe.fallidas = fallidas;
+  informe.enCurso = enCurso;
 
   // 2. Historias: cada pasada (10 min). Meta solo las entrega mientras viven
   //    24 h; si se esperara al cron diario, las de la tarde se perderían.

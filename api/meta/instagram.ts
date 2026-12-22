@@ -12,7 +12,7 @@
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { callerCanAccessClient, callerCanEditClient } from './_lib/clientAccess.js';
-import { getConexion, listarMedia, sincronizarCliente, publicarPieza, MetaError } from './_lib/instagram.js';
+import { getConexion, listarMedia, sincronizarCliente, publicarPieza, MetaError, PublicacionEnCurso } from './_lib/instagram.js';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -111,6 +111,7 @@ async function handler(req: Request): Promise<Response> {
 
     return json({ error: 'Acción desconocida.' }, 400);
   } catch (e) {
+    if (e instanceof PublicacionEnCurso) return json({ error: e.message }, 409);
     const status = e instanceof MetaError ? 502 : 500;
     console.error('[meta/instagram]', e);
     return json({ error: (e as Error).message }, status);

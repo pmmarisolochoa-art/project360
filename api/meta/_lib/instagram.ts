@@ -414,6 +414,7 @@ export async function publicarPieza(admin: SupabaseClient, p: PiezaPublicable, e
   // Reserva ANTES del try: si otra corrida ya la tiene, se lanza
   // PublicacionEnCurso sin escribir publish_error ni borrar su contenedor.
   const reserva = await reservarPieza(admin, p.id);
+  let publicado: string | null = null;
   try {
     const c = await getConexion(admin, p.client_id);
     if (!c) throw new Error('Este cliente no tiene Instagram conectado.');
@@ -457,18 +458,44 @@ export async function publicarPieza(admin: SupabaseClient, p: PiezaPublicable, e
     if (listo === 'IN_PROGRESS') return { estado: 'procesando' };
 
     const pub = await graph(`${c.igId}/media_publish`, c.token, { creation_id: containerId as string }, 'POST');
-    const info = await graph(pub.id, c.token, { fields: 'permalink,timestamp' });
-    await admin.from('content_pieces').update({
+    // Desde aquí el post YA está en el Instagram del cliente (R-60, auditoría
+    // 23-dic [2]). Se guarda eso primero, en un update propio y revisado: si
+    // algo de lo que sigue falla (leer el enlace, el update de detalles), la
+    // pieza no puede quedar como "no se publicó", porque la persona reintenta y
+    // el cliente amanece con el post dos veces.
+    publicado = pub.id;
+    const { error: errPub } = await admin.from('content_pieces').update({
       ig_media_id: pub.id,
-      permalink: info.permalink ?? null,
       status: 'published',
       published_via: 'app',
-      publish_date: info.timestamp ?? new Date().toISOString(),
+      publish_date: new Date().toISOString(),
       publish_error: null,
       ig_container_id: null,
     }).eq('id', p.id);
-    return { estado: 'publicada', permalink: info.permalink, igMediaId: pub.id };
+    if (errPub) console.warn(`[instagram] pieza ${p.id} publicada en Meta (${pub.id}) pero no se pudo guardar: ${errPub.message}`);
+
+    // El enlace y la hora exacta son detalle: si fallan, la pieza sigue
+    // publicada, solo que sin enlace. Este update repite ig_media_id y status
+    // a propósito: es el segundo intento de guardarlos si el primero falló.
+    let permalink: string | null = null;
+    try {
+      const info = await graph(pub.id, c.token, { fields: 'permalink,timestamp' });
+      permalink = info.permalink ?? null;
+      const { error: errInfo } = await admin.from('content_pieces').update({
+        ig_media_id: pub.id,
+        status: 'published',
+        permalink,
+        ...(info.timestamp ? { publish_date: info.timestamp } : {}),
+      }).eq('id', p.id);
+      if (errInfo) console.warn(`[instagram] no se guardó el enlace de ${p.id}: ${errInfo.message}`);
+    } catch (e) {
+      console.warn(`[instagram] publicada ${p.id} pero no se leyó el enlace: ${(e as Error).message}`);
+    }
+    return { estado: 'publicada', permalink: permalink ?? '', igMediaId: pub.id };
   } catch (e) {
+    // Solo llega aquí si media_publish NO respondió: lo de después está
+    // protegido arriba. Aun así, si ya hubo id, no se marca como fallida.
+    if (publicado) throw e;
     const msg = (e as Error).message.slice(0, 500);
     await admin.from('content_pieces').update({ publish_error: msg, ig_container_id: null }).eq('id', p.id);
     throw e;

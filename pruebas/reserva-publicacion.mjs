@@ -66,8 +66,8 @@ const pieza = () => ({ ...DB.content_pieces[0] });
 const fila = () => DB.content_pieces[0];
 
 // ── Meta falso ──────────────────────────────────────────────────────────────
-let llamadas, falla, procesando;
-function resetMeta() { llamadas = { media: 0, publish: 0 }; falla = false; procesando = false; }
+let llamadas, falla, procesando, fallaPermalink;
+function resetMeta() { llamadas = { media: 0, publish: 0 }; falla = false; procesando = false; fallaPermalink = false; }
 globalThis.fetch = async (url, init) => {
   await tick();
   const u = String(url);
@@ -79,6 +79,7 @@ globalThis.fetch = async (url, init) => {
     return r({ id: 'CONT' + llamadas.media });
   }
   if (/CONT\d|CONTVIEJO|CONTNUEVO/.test(u)) return r({ status_code: procesando ? 'IN_PROGRESS' : 'FINISHED' });
+  if (/MEDIA\d/.test(u) && fallaPermalink) return r({ error: { message: 'límite de uso' } }, 400);
   if (/MEDIA\d/.test(u)) return r({ permalink: 'https://instagram.com/p/x', timestamp: '2026-12-22T11:00:00Z' });
   return r({});
 };
@@ -136,6 +137,16 @@ console.log('8. Migración 073 sin correr (columna inexistente)');
 reset(); resetMeta(); sinColumna = true;
 const r8 = await publicarPieza(admin, pieza(), 0);
 check(r8.estado === 'publicada' && fila().ig_media_id === 'MEDIA1', 'publica igual que antes y guarda el ig_media_id');
+
+console.log('9. Meta publica pero falla al leer el enlace (auditoría 23-dic [2], R-60)');
+reset(); resetMeta(); fallaPermalink = true;
+err = null; let r9 = null; try { r9 = await publicarPieza(admin, pieza(), 0); } catch (e) { err = e; }
+check(!err && r9?.estado === 'publicada', 'no se presenta como fallo: el post ya está en Instagram');
+check(fila().ig_media_id === 'MEDIA1' && fila().status === 'published', 'la pieza queda publicada con su ig_media_id');
+check(fila().publish_error == null, 'no deja "No se publicó" en pantalla');
+fallaPermalink = false;
+err = null; try { await publicarPieza(admin, pieza(), 0); } catch (e) { err = e; }
+check(llamadas.publish === 1, `un reintento no vuelve a llamar a media_publish (llamadas: ${llamadas.publish})`);
 
 console.log(`\n${ok} ok, ${mal} fallidas`);
 process.exit(mal ? 1 : 0);

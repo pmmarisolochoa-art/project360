@@ -1,5 +1,6 @@
 import { TasksModule } from '@/components/brain/modules/TasksModule';
 import { ParaleloImportButton } from '@/components/brain/modules/ParaleloImportButton';
+import { useAuthStore } from '@/store/useAuthStore';
 
 /**
  * Tareas (vista global, Capa 0) — /tareas
@@ -14,6 +15,10 @@ import { ParaleloImportButton } from '@/components/brain/modules/ParaleloImportB
  * vez que el módulo del cliente mejoraba. Un solo componente evita esa deriva.
  */
 export function AllTasksPage() {
+  // Dirección ve la vista global pero no administra (R-12): la base solo le da
+  // SELECT, así que sin esto arrastraba y editaba tareas que no se guardaban
+  // y volvían a su sitio al recargar, sin aviso (auditoría 23-dic [1]).
+  const soloLectura = useAuthStore((s) => s.role === 'direccion');
   return (
     <div className="p-6 lg:p-8 max-w-[1400px] mx-auto space-y-4">
       <header className="flex items-start justify-between gap-4">
@@ -27,10 +32,10 @@ export function AllTasksPage() {
         {/* Traer de Paralelo desde aquí: es la pantalla donde se trabaja el día
             a día, y obligar a entrar al cerebro del cliente solo para importar
             es un rodeo. Mismo botón y misma bandeja que en la Agenda. */}
-        <ParaleloImportButton />
+        {!soloLectura && <ParaleloImportButton />}
       </header>
 
-      <TasksModule client={null} />
+      <TasksModule client={null} readOnly={soloLectura} />
     </div>
   );
 }

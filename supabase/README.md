@@ -10,12 +10,14 @@ Setup de backend con Supabase. Por defecto la app corre en **modo LOCAL** (seed 
 
 ## 2. Aplicar migraciones (en orden)
 
-Abre el **SQL Editor** del proyecto y ejecuta en orden:
+Abre el **SQL Editor** del proyecto y ejecuta, en orden:
 
-1. **`schema.sql`** — schema base: 11 tablas + índices + RLS habilitado + policies.
-2. **`migrations/001_add_meeting_columns.sql`** — añade `video_call_link`, `notes`, `notes_updated_at`, `completed` en `meetings` (usados por MeetingDrawer).
-3. **`migrations/002_disable_rls_dev.sql`** — ⚠️ deshabilita RLS para que la app funcione sin Supabase Auth. NO usar en producción.
-4. **`migrations/003_seed_data.sql`** — inserta los 3 clientes demo (FitMind, Kuroko, Escuela Digital) + 9 tareas + 4 reuniones con UUIDs deterministas.
+1. **`schema.sql`** — schema base: tablas + índices + RLS habilitado + policies.
+2. **Todas** las migraciones de `migrations/`, en orden de nombre, **sin saltarte ninguna y sin parar a la mitad**.
+
+⚠️ `migrations/002_disable_rls_dev.sql` es histórica: apaga RLS y la `004_enable_rls_policies.sql` lo vuelve a encender. Nunca dejes un entorno entre la 002 y la 004: sin RLS, cualquier sesión lee los datos de todas las agencias.
+
+⚠️ No uses `setup_all.sql` para un entorno real: es el esquema de los inicios y está obsoleto.
 
 ## 3. Configurar `.env.local`
 
@@ -45,27 +47,9 @@ Debes ver en la consola del browser:
 
 Ir a `/settings` → sección "Backend & datos" debe mostrar el badge verde **"Supabase remoto"**.
 
-## Migrar a producción
+## Producción
 
-Antes de exponer la app al mundo:
+La app ya usa Supabase Auth y RLS en todas las tablas (R-07: la privacidad se aplica en la base). Antes de tocar un entorno real:
 
-1. Implementar Supabase Auth (login/signup) y conectarlo a `useAppStore`.
-2. Crear registros en `users` y `agencies` con los `auth.uid()` reales de cada owner.
-3. Revertir la migración 002 — re-habilitar RLS:
-
-```sql
-alter table public.users               enable row level security;
-alter table public.agencies            enable row level security;
-alter table public.clients             enable row level security;
-alter table public.client_team_members enable row level security;
-alter table public.ropre_items         enable row level security;
-alter table public.tasks               enable row level security;
-alter table public.meetings            enable row level security;
-alter table public.content_pieces      enable row level security;
-alter table public.ad_metrics_snapshots enable row level security;
-alter table public.projections         enable row level security;
-alter table public.notifications       enable row level security;
-```
-
-4. Revisar y ajustar las policies del `schema.sql` (sección "ROW LEVEL SECURITY").
-5. Eliminar el seed de la migración 003 o reemplazarlo por datos reales.
+1. Comprueba que RLS está encendido en las tablas que toca la API (`verificacion_seguridad_api.sql`, bloque 1).
+2. No corras `003_seed_data.sql` con datos reales: inserta clientes demo.

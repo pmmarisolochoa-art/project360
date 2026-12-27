@@ -571,7 +571,11 @@ function ContentCalendar({
   onToggleSelected?: (id: string) => void;
 }) {
   const [cursor, setCursor] = useState<Date>(new Date());
-  const [dateField, setDateField] = useState<DateField>('publishDate');
+  // 'all' = grabación + edición + publicación en el mismo calendario (27-dic-2026):
+  // el ciclo semanal de la founder es grabar sáb/dom, editar lun/mar y publicar
+  // lun-dom, y con una sola fecha a la vez no se ve si la semana cuadra.
+  const [dateField, setDateField] = useState<DateField | 'all'>('publishDate');
+  const [draggedField, setDraggedField] = useState<DateField | null>(null);
   const update = useContentStore((s) => s.update);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverDay, setDragOverDay] = useState<string | null>(null);
@@ -582,14 +586,16 @@ function ContentCalendar({
   function handleDropOnDay(dayKey: string) {
     if (readOnly || !draggedId) return;
     const id = draggedId;
+    const campo = dateField === 'all' ? draggedField : dateField;
     setDraggedId(null);
+    setDraggedField(null);
     setDragOverDay(null);
     const piece = pieces.find((p) => p.id === id);
-    if (!piece) return;
-    const currentKey = piece[dateField] ? format(parseISO(piece[dateField]!), 'yyyy-MM-dd') : null;
+    if (!piece || !campo) return;
+    const currentKey = piece[campo] ? format(parseISO(piece[campo]!), 'yyyy-MM-dd') : null;
     if (currentKey === dayKey) return;
-    update(id, { [dateField]: new Date(`${dayKey}T12:00:00`).toISOString() });
-    toast.success(`${DATE_FIELD_LABEL[dateField].label} movida al ${format(parseISO(dayKey), 'd MMM', { locale: es })}`);
+    update(id, { [campo]: new Date(`${dayKey}T12:00:00`).toISOString() });
+    toast.success(`${DATE_FIELD_LABEL[campo].label} movida al ${format(parseISO(dayKey), 'd MMM', { locale: es })}`);
   }
 
   const monthStart = startOfMonth(cursor);
@@ -600,14 +606,17 @@ function ContentCalendar({
   for (let d = gridStart; d <= gridEnd; d = addDays(d, 1)) days.push(d);
 
   const piecesByDay = useMemo(() => {
-    const map = new Map<string, ContentPiece[]>();
+    const campos: DateField[] = dateField === 'all' ? ['recordingDate', 'editingDate', 'publishDate'] : [dateField];
+    const map = new Map<string, { piece: ContentPiece; field: DateField }[]>();
     for (const p of pieces) {
-      const iso = p[dateField];
-      if (!iso) continue;
-      const key = format(parseISO(iso), 'yyyy-MM-dd');
-      const arr = map.get(key) ?? [];
-      arr.push(p);
-      map.set(key, arr);
+      for (const field of campos) {
+        const iso = p[field];
+        if (!iso) continue;
+        const key = format(parseISO(iso), 'yyyy-MM-dd');
+        const arr = map.get(key) ?? [];
+        arr.push({ piece: p, field });
+        map.set(key, arr);
+      }
     }
     return map;
   }, [pieces, dateField]);
@@ -619,12 +628,15 @@ function ContentCalendar({
       const weekDays = days.slice(w * 7, w * 7 + 7).filter((d) => isSameMonth(d, cursor));
       let count = 0;
       for (const d of weekDays) {
-        count += piecesByDay.get(format(d, 'yyyy-MM-dd'))?.length ?? 0;
+        // En "Todo" cada pieza sale hasta 3 veces: la semana "con poco
+        // contenido" se mide solo por lo que se PUBLICA, no por las grabaciones.
+        count += (piecesByDay.get(format(d, 'yyyy-MM-dd')) ?? [])
+          .filter((e) => dateField !== 'all' || e.field === 'publishDate').length;
       }
       if (weekDays.length > 0 && count < 2) set.add(w);
     }
     return set;
-  }, [days, cursor, piecesByDay]);
+  }, [days, cursor, piecesByDay, dateField]);
 
   return (
     <div className="surface p-4">
@@ -648,9 +660,10 @@ function ContentCalendar({
           <span className="text-[10px] uppercase tracking-wider text-text-muted">Ver por:</span>
           <select
             value={dateField}
-            onChange={(e) => setDateField(e.target.value as DateField)}
+            onChange={(e) => setDateField(e.target.value as DateField | 'all')}
             className="rounded-md border border-border-subtle bg-bg-base/40 px-2 py-1 text-xs text-text-primary outline-none"
           >
+            <option value="all">🗓️ Todo (grabación, edición y publicación)</option>
             {(Object.keys(DATE_FIELD_LABEL) as DateField[]).map((f) => (
               <option key={f} value={f}>
                 {DATE_FIELD_LABEL[f].icon} {DATE_FIELD_LABEL[f].label}
@@ -728,10 +741,11 @@ function ContentCalendar({
               </div>
 
               <div className="space-y-1">
-                {visiblePieces.map((p) => (
+                {visiblePieces.map(({ piece: p, field }) => (
                   <CalendarPieceCard
-                    key={p.id}
+                    key={`${p.id}-${field}`}
                     piece={p}
+                    marca={dateField === 'all' ? DATE_FIELD_LABEL[field] : undefined}
                     accent={accent}
                     readOnly={readOnly}
                     dragging={draggedId === p.id}
@@ -742,13 +756,13 @@ function ContentCalendar({
                       if (onToggleSelected && selectedIds.size > 0) { onToggleSelected(p.id); return; }
                       onOpen(p);
                     }}
-                    onDragStart={() => setDraggedId(p.id)}
-                    onDragEnd={() => { setDraggedId(null); setDragOverDay(null); }}
+                    onDragStart={() => { setDraggedId(p.id); setDraggedField(field); }}
+                    onDragEnd={() => { setDraggedId(null); setDraggedField(null); setDragOverDay(null); }}
                   />
                 ))}
                 {overflow > 0 && (
                   <button
-                    onClick={() => onOpen(dayPieces[3])}
+                    onClick={() => onOpen(dayPieces[3].piece)}
                     className="w-full text-[10px] text-text-muted hover:text-text-primary py-0.5"
                   >
                     +{overflow} más
@@ -770,9 +784,11 @@ function ContentCalendar({
 }
 
 function CalendarPieceCard({
-  piece, accent, readOnly, dragging, isSelected, anySelected, onToggleSelected, onClick, onDragStart, onDragEnd,
+  piece, marca, accent, readOnly, dragging, isSelected, anySelected, onToggleSelected, onClick, onDragStart, onDragEnd,
 }: {
   piece: ContentPiece;
+  /** En la vista "Todo": qué fecha de la pieza es esta tarjeta (grabación, edición o publicación). */
+  marca?: { icon: string; label: string };
   accent: string;
   readOnly: boolean;
   dragging: boolean;
@@ -816,7 +832,9 @@ function CalendarPieceCard({
         title={piece.title}
       >
         <div className="flex items-center justify-between gap-1">
-          <span className="text-[9px]" style={{ color: meta.text }}>● {platform.emoji}</span>
+          <span className="text-[9px]" style={{ color: meta.text }}>
+            {marca ? <span title={marca.label}>{marca.icon} {marca.label}</span> : <>● {platform.emoji}</>}
+          </span>
           {piece.hasLeadMagnet && <Magnet className="h-2.5 w-2.5 shrink-0" style={{ color: accent }} />}
         </div>
         <div className="text-[10px] text-text-primary leading-tight truncate mt-0.5">{piece.title}</div>

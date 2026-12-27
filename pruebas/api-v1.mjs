@@ -29,6 +29,7 @@ await build({
     team: join(aqui, '../api/v1/team/index.ts'),
     ropre: join(aqui, '../api/v1/ropre/index.ts'),
     deliverables: join(aqui, '../api/v1/deliverables/index.ts'),
+    content: join(aqui, '../api/v1/content/index.ts'),
   },
   bundle: true,
   format: 'esm',

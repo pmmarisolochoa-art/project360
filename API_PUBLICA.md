@@ -472,6 +472,47 @@ Devuelve `data.lead.id` con `201`.
 
 ---
 
+### 5.13 Crear y listar piezas de contenido
+
+`POST /api/v1/content` — permiso `write:content`
+`GET /api/v1/content` — permiso `read:content`
+
+Pensado para la entrega semanal de contenido (guion, caption y las fechas de
+grabación, edición y publicación de cada pieza).
+
+```json
+{
+  "client_id": "uuid del cliente",
+  "titulo": "Las personas correctas (P14)",
+  "formato": "reel",
+  "guion": "Hook: …",
+  "caption": "No tienes que estar en la vida de todos…",
+  "fecha_publicacion": "2026-12-29",
+  "fecha_grabacion": "2026-12-27",
+  "fecha_edicion": "2026-12-28",
+  "notas_produccion": "Agregar música al editar.",
+  "external_id": "id de la pieza en tu sistema"
+}
+```
+
+Obligatorios: `client_id`, `titulo` y `formato` (`reel`, `post`, `story`,
+`video`, `carousel`, `short`). La plataforma es Instagram.
+
+**La API no aprueba, no programa y no publica.** Toda pieza entra en
+"Sin empezar" con aprobación "pendiente". Mandar `status`, `approval` o una
+fecha de programación es un error `400`, no se ignora: quien lo manda creería
+que aprobó algo.
+
+**Idempotente por `external_id`:** reenviar la misma pieza no la duplica.
+Devuelve `data.pieza.id` con `201` si la creó, o con `200` y
+`ya_existia: true` si ya estaba.
+
+`GET` acepta `client_id`, `desde` y `hasta` (por fecha de publicación),
+`limite` y `offset`, y devuelve `data.piezas` con estado, aprobación y las tres
+fechas (sin guion ni caption): sirve para verificar lo que se entregó.
+
+---
+
 ## 6. Códigos de error
 
 | HTTP | `code` | Qué pasó | Qué hacer |

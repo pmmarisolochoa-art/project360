@@ -91,6 +91,10 @@ export const SCOPES_VALIDOS = [
   // Ingesta de leads (29-sep-2026): ManyChat/WhatsApp y cualquier integración
   // server-to-server que capture leads. Migración 049 amplía el CHECK.
   'write:leads',
+  // Entrega semanal de contenido (27-dic-2026, migración 075): la Content
+  // Manager crea piezas; leer sirve para verificar lo entregado.
+  'read:content',
+  'write:content',
 ] as const;
 
 export type Scope = (typeof SCOPES_VALIDOS)[number];

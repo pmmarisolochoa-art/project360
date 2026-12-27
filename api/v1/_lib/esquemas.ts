@@ -229,6 +229,41 @@ export const crearReunion = z
  * Convierte los errores de Zod en un mensaje corto y legible.
  * No expone la estructura interna: solo qué campo está mal y por qué.
  */
+// ── Contenido (entrega semanal de la Content Manager, 27-dic-2026) ───────────
+export const FORMATOS_CONTENIDO = ['reel', 'post', 'story', 'video', 'carousel', 'short'] as const;
+
+export const filtrosContenido = z.object({
+  client_id: uuid.optional(),
+  desde: fechaISO.optional(),
+  hasta: fechaISO.optional(),
+  limite: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+/**
+ * Una pieza nueva. A propósito NO acepta estado, aprobación ni fecha de
+ * programación: por la API todo entra "Sin empezar" y "pendiente". Con
+ * `.strict()`, mandar `status` o `approval` es un error, no se ignora en
+ * silencio (quien lo manda cree que aprobó algo).
+ */
+export const crearContenido = z
+  .object({
+    client_id: uuid,
+    titulo: texto(300, 1),
+    formato: z.enum(FORMATOS_CONTENIDO, {
+      errorMap: () => ({ message: `Formato inválido. Valores permitidos: ${FORMATOS_CONTENIDO.join(', ')}.` }),
+    }),
+    guion: texto(20000).optional(),
+    caption: texto(5000).optional(),
+    fecha_publicacion: fechaISO.optional(),
+    fecha_grabacion: fechaISO.optional(),
+    fecha_edicion: fechaISO.optional(),
+    notas_produccion: texto(5000).optional(),
+    /** Id de la pieza en el sistema que la entrega: reenviar no duplica. */
+    external_id: texto(120).optional(),
+  })
+  .strict();
+
 export function mensajeDeError(e: z.ZodError): string {
   return e.issues
     .slice(0, 4)

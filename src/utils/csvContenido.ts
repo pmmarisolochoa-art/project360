@@ -20,6 +20,18 @@ import { genId } from './id';
 
 type CampoContenido = 'titulo' | 'formato' | 'fechaPublicacion' | 'guion' | 'caption';
 
+/**
+ * Columnas OPCIONALES (27-dic-2026): la entrega semanal de la Content Manager
+ * trae también el día de grabación (sáb/dom) y de edición (lun/mar). Los
+ * archivos de antes, sin ellas, siguen entrando igual. Si vienen, una fecha
+ * que no se entiende RECHAZA la fila (no se deja vacía en silencio).
+ */
+type CampoOpcional = 'fechaGrabacion' | 'fechaEdicion';
+const COLUMNAS_OPCIONALES: Record<CampoOpcional, string[]> = {
+  fechaGrabacion: ['fechagrabacion', 'fechadegrabacion', 'grabacion', 'recordingdate'],
+  fechaEdicion: ['fechaedicion', 'fechadeedicion', 'edicion', 'editingdate'],
+};
+
 const COLUMNAS: Record<CampoContenido, string[]> = {
   titulo: ['titulo', 'title', 'nombre', 'pieza'],
   formato: ['formato', 'tipodecontenido', 'tipo', 'format'],
@@ -101,6 +113,13 @@ export function leerContenidoCSV(
     if (i >= 0) usadas.add(i);
   });
 
+  const indiceOpc = {} as Record<CampoOpcional, number>;
+  (Object.keys(COLUMNAS_OPCIONALES) as CampoOpcional[]).forEach((campo) => {
+    const i = cabecera.findIndex((h, idx) => !usadas.has(idx) && COLUMNAS_OPCIONALES[campo].includes(h));
+    indiceOpc[campo] = i;
+    if (i >= 0) usadas.add(i);
+  });
+
   const faltantes = (Object.keys(COLUMNAS) as CampoContenido[]).filter((c) => indice[c] < 0);
   if (faltantes.length > 0) {
     return {
@@ -152,6 +171,21 @@ export function leerContenidoCSV(
       return { linea, tituloCrudo: titulo, estado: 'rechazada', motivo: `Fecha de publicación "${fechaTexto}" no reconocida (usa AAAA-MM-DD o DD/MM/AAAA).` };
     }
 
+    const leerOpc = (campo: CampoOpcional): string => {
+      const idx = indiceOpc[campo];
+      return idx >= 0 ? (celdas[idx] ?? '').trim() : '';
+    };
+    const fechasExtra: Partial<Record<CampoOpcional, string>> = {};
+    for (const [campo, nombre] of [['fechaGrabacion', 'grabación'], ['fechaEdicion', 'edición']] as const) {
+      const t = leerOpc(campo);
+      if (!t) continue;
+      const f = parsearFecha(t);
+      if (!f) {
+        return { linea, tituloCrudo: titulo, estado: 'rechazada', motivo: `Fecha de ${nombre} "${t}" no reconocida (usa AAAA-MM-DD o DD/MM/AAAA).` };
+      }
+      fechasExtra[campo] = new Date(`${f}T12:00:00`).toISOString();
+    }
+
     const guion = leer('guion');
     if (!guion) {
       return { linea, tituloCrudo: titulo, estado: 'rechazada', motivo: 'Sin guion/script.' };
@@ -183,6 +217,8 @@ export function leerContenidoCSV(
       status: 'not_started',
       approval: 'pending',
       publishDate: new Date(`${fecha}T12:00:00`).toISOString(),
+      ...(fechasExtra.fechaGrabacion ? { recordingDate: fechasExtra.fechaGrabacion } : {}),
+      ...(fechasExtra.fechaEdicion ? { editingDate: fechasExtra.fechaEdicion } : {}),
       hasLeadMagnet: false,
       createdAt: ahora,
     };
@@ -194,6 +230,6 @@ export function leerContenidoCSV(
 }
 
 export const CSV_PLANTILLA_CONTENIDO = [
-  'titulo,formato,fecha_publicacion,guion,caption',
-  '"Rutina de brazos en 5 min",reel,2026-11-03,"Hook: ¿poco tiempo para entrenar? Muestra 3 ejercicios seguidos, cierre con CTA.","💪 5 minutos, cero excusas. Guarda este reel para tu próximo entreno. #fitness"',
+  'titulo,formato,fecha_publicacion,guion,caption,fecha_grabacion,fecha_edicion',
+  '"Rutina de brazos en 5 min",reel,2026-11-03,"Hook: ¿poco tiempo para entrenar? Muestra 3 ejercicios seguidos, cierre con CTA.","💪 5 minutos, cero excusas. Guarda este reel para tu próximo entreno. #fitness",2026-11-01,2026-11-02',
 ].join('\n');

@@ -22,6 +22,7 @@ import clients from './.build/clients.js';
 import team from './.build/team.js';
 import ropre from './.build/ropre.js';
 import deliverables from './.build/deliverables.js';
+import content from './.build/content.js';
 
 process.env.VITE_SUPABASE_URL = 'https://falso.supabase.co';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-key-falsa';
@@ -406,6 +407,65 @@ for (const ep of NUEVAS) {
 reset({ keys: [keyBase({ scopes: ['read:clients'] })] });
 ok((await pedir(clients, { url: 'https://app.com/api/v1/clients' })).status === 200,
    'un permiso nuevo es aceptado por el middleware');
+
+
+// ═══ CONTENIDO: entrega semanal de la Content Manager (27-dic-2026) ═══
+seccion('Contenido: crear y listar piezas');
+{
+  const U = 'https://app.com/api/v1/content';
+  const CLI = '22222222-2222-4222-8222-222222222222';
+  const base = { client_id: CLI, titulo: 'Las personas correctas', formato: 'reel', guion: 'Hook…', caption: 'No tienes que…',
+    fecha_publicacion: '2026-12-29', fecha_grabacion: '2026-12-27', fecha_edicion: '2026-12-28', external_id: 'lyra-2026-12-28-P14' };
+
+  reset({ keys: [keyBase({ scopes: ['write:content'] })] });
+  estado.rpcResp.api_contenido_crear = { data: [{ id: 'p-1', creada: true }], error: null };
+  let r = await pedir(content, { url: U, metodo: 'POST', body: base });
+  ok(r.status === 201, `POST /content con permiso → 201 (fue ${r.status})`);
+  const llamada = estado.llamadasRpc.find((l) => l.nombre === 'api_contenido_crear');
+  ok(!!llamada, 'crea por la función SQL, no contra la tabla');
+  ok(llamada?.args?.p_agencia === AG_A, 'usa la agencia de la key');
+  ok(llamada?.args?.p_recording_date?.startsWith('2026-12-27') && llamada?.args?.p_editing_date?.startsWith('2026-12-28'),
+     'pasa fecha de grabación y de edición');
+  ok(llamada?.args?.p_external_id === 'lyra-2026-12-28-P14', 'pasa el external_id (idempotencia)');
+  ok(!('p_status' in (llamada?.args ?? {})) && !('p_approval' in (llamada?.args ?? {})),
+     'NO manda estado ni aprobación: los fija la base');
+
+  reset({ keys: [keyBase({ scopes: ['write:content'] })] });
+  estado.rpcResp.api_contenido_crear = { data: [{ id: 'p-1', creada: false }], error: null };
+  r = await pedir(content, { url: U, metodo: 'POST', body: base });
+  const cuerpo = await r.json();
+  ok(r.status === 200 && cuerpo.data?.pieza?.ya_existia === true, 'reenvío con el mismo external_id → 200 ya_existia (no duplica)');
+
+  for (const extra of [{ status: 'approved' }, { approval: 'approved' }, { publish_at: '2026-12-29T10:00:00Z' }]) {
+    reset({ keys: [keyBase({ scopes: ['write:content'] })] });
+    r = await pedir(content, { url: U, metodo: 'POST', body: { ...base, ...extra } });
+    ok(r.status === 400 && estado.llamadasRpc.length === 0,
+       `mandar ${Object.keys(extra)[0]} → 400 y no crea nada (la API no aprueba ni programa)`);
+  }
+
+  reset({ keys: [keyBase({ scopes: ['write:content'] })] });
+  r = await pedir(content, { url: U, metodo: 'POST', body: { ...base, formato: 'tiktok' } });
+  ok(r.status === 400, 'formato inválido → 400');
+
+  reset({ keys: [keyBase({ scopes: ['write:content'] })] });
+  estado.rpcResp.api_contenido_crear = { data: null, error: { message: 'cliente_no_encontrado' } };
+  r = await pedir(content, { url: U, metodo: 'POST', body: base });
+  ok(r.status === 400 && (await r.json()).error.code === 'no_encontrado', 'cliente de otra agencia → 400 no_encontrado');
+
+  reset({ keys: [keyBase({ scopes: ['read:content'] })] });
+  r = await pedir(content, { url: U, metodo: 'POST', body: base });
+  ok(r.status === 403, 'solo lectura NO puede crear → 403');
+
+  reset({ keys: [keyBase({ scopes: ['read:content'] })] });
+  r = await pedir(content, { url: `${U}?client_id=${CLI}&desde=2026-12-28` });
+  ok(r.status === 200, `GET /content con permiso → 200 (fue ${r.status})`);
+  ok(estado.llamadasRpc[0]?.nombre === 'api_contenido_listar' && estado.llamadasRpc[0]?.args?.p_agencia === AG_A,
+     'lista por la función SQL y filtra por la agencia de la key');
+
+  reset({ keys: [keyBase({ scopes: ['write:tasks'] })] });
+  r = await pedir(content, { url: U, metodo: 'POST', body: base });
+  ok(r.status === 403, 'una llave de tareas NO crea contenido → 403');
+}
 
 console.log(fallos === 0 ? `🟢 ${total}/${total} PASARON` : `🔴 ${fallos} de ${total} FALLARON`);
 process.exit(fallos ? 1 : 0);

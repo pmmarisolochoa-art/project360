@@ -296,6 +296,19 @@ export function ContentPublicacionPanel({
                 </div>
               )}
               {listoParaPublicar() && <div className="text-[10px] text-text-muted">Para publicar: {listoParaPublicar()}</div>}
+              {/* La API de Instagram publica el archivo tal cual: no puede agregar
+                  música de la biblioteca de Instagram (27-dic-2026). Un reel que
+                  dependa de una canción de tendencia se publica desde la app de
+                  Instagram, o con la música ya incrustada en el video. */}
+              {(piece.format === 'reel' || piece.format === 'video' || piece.format === 'story') && (
+                <div className="flex items-start gap-1.5 rounded-md border border-status-warning/30 bg-status-warning/[0.08] px-2 py-1.5 text-[11px] text-text-secondary">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-px text-status-warning" />
+                  <span>
+                    El video debe llevar la <b>música ya incrustada</b>. Al publicar desde aquí, Instagram no deja agregar
+                    música de su biblioteca. Si quieres una canción de Instagram, publica este reel desde la app de Instagram.
+                  </span>
+                </div>
+              )}
 
               <div className="pt-1 border-t border-border-subtle">
                 <button onClick={abrirVincular} disabled={!!ocupado} className="mt-2 text-[11px] inline-flex items-center gap-1.5 text-text-secondary underline disabled:opacity-50">

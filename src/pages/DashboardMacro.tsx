@@ -8,6 +8,7 @@ import { WeeklyCalendar } from '@/components/dashboard/WeeklyCalendar';
 import { TodayTasks } from '@/components/dashboard/TodayTasks';
 import { MeetingDrawer } from '@/components/dashboard/MeetingDrawer';
 import { useUIDrawerStore } from '@/store/useUIDrawerStore';
+import { useAuthStore } from '@/store/useAuthStore';
 import { Button } from '@/components/ui/Button';
 
 export function DashboardMacro() {
@@ -16,6 +17,8 @@ export function DashboardMacro() {
   const meetings = useClientStore((s) => s.meetings);
   const meetingId = useUIDrawerStore((s) => s.meetingId);
   const closeMeeting = useUIDrawerStore((s) => s.closeMeeting);
+  // Dirección abre reuniones en solo lectura (R-12), como en Agenda y Tareas.
+  const soloLectura = useAuthStore((s) => s.role === 'direccion');
   const activeMeeting = meetingId ? meetings.find((m) => m.id === meetingId) : null;
 
   return (
@@ -64,7 +67,7 @@ export function DashboardMacro() {
       <WeeklyCalendar />
 
       <AnimatePresence>
-        {activeMeeting && <MeetingDrawer meeting={activeMeeting} onClose={closeMeeting} />}
+        {activeMeeting && <MeetingDrawer meeting={activeMeeting} onClose={closeMeeting} readOnly={soloLectura} />}
       </AnimatePresence>
     </div>
   );

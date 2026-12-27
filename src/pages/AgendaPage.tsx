@@ -74,6 +74,9 @@ export function AgendaPage() {
   /** Agenda del equipo vs mi agenda privada (S5). Conjuntos disjuntos. */
   const [espacio, setEspacio] = useState<'equipo' | 'privado'>('equipo');
   const authUserId = useAuthStore((s) => s.user?.id);
+  // Dirección mira sin editar (R-12): la base solo le da lectura, así que un
+  // cambio suyo se perdería sin aviso. Igual que en Tareas global.
+  const soloLectura = useAuthStore((s) => s.role === 'direccion');
 
   const range = useMemo(() => {
     if (view === 'week') {
@@ -165,7 +168,7 @@ export function AgendaPage() {
           {/* Las reuniones de Paralelo se traen desde donde se miran las
               reuniones. Mismo botón y misma bandeja que en Tareas global y en
               la Agenda del cliente. */}
-          <ParaleloImportButton />
+          {!soloLectura && <ParaleloImportButton />}
           <button
             onClick={() => setIntegrationsOpen(true)}
             className="h-9 px-3 rounded-md border border-border-subtle bg-bg-elevated text-text-secondary hover:text-text-primary hover:bg-bg-hover transition inline-flex items-center gap-1.5 text-xs"
@@ -321,7 +324,7 @@ export function AgendaPage() {
 
       <IntegrationsModal open={integrationsOpen} onClose={() => setIntegrationsOpen(false)} />
       <AnimatePresence>
-        {activeMeeting && <MeetingDrawer meeting={activeMeeting} onClose={closeMeeting} />}
+        {activeMeeting && <MeetingDrawer meeting={activeMeeting} onClose={closeMeeting} readOnly={soloLectura} />}
       </AnimatePresence>
     </div>
   );

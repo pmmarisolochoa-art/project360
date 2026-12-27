@@ -214,4 +214,6 @@ export const SCOPE_LABELS: Record<string, string> = {
   'read:ropre': 'Leer ROPRE',
   'read:deliverables': 'Leer entregables',
   'write:leads': 'Crear leads',
+  'read:content': 'Leer contenido',
+  'write:content': 'Crear piezas de contenido',
 };

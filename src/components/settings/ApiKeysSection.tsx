@@ -32,7 +32,7 @@ import {
 /**
  * Solo estos permisos se ofrecen — tienen que existir primero en
  * `SCOPES_VALIDOS` (api/v1/_lib/keys.ts) Y en el CHECK de `api_keys.scopes`
- * en la base (última vez, migración 049). Si un permiso nuevo se agrega ahí y
+ * en la base (última vez, migración 075). Si un permiso nuevo se agrega ahí y
  * no aquí, nadie puede emitir una key con él desde la pantalla — pasó con
  * `write:leads` el 30-sep-2026, encontrado porque la founder no podía marcar
  * el permiso que necesitaba.
@@ -44,9 +44,11 @@ const SCOPES = [
   // abre después y de a una, cuando la lectura ya funcione (regla del 6-ago).
   'read:clients', 'read:team', 'read:ropre', 'read:deliverables',
   'write:leads',
+  // Entrega semanal de contenido (27-dic-2026, migración 075).
+  'read:content', 'write:content',
 ] as const;
 
-const ESCRITURA = new Set(['write:tasks', 'write:meetings', 'write:leads']);
+const ESCRITURA = new Set(['write:tasks', 'write:meetings', 'write:leads', 'write:content']);
 
 const RATE_OPTIONS = [
   { value: '60', label: '60 llamadas / minuto' },

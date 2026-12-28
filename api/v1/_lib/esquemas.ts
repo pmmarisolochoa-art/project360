@@ -246,6 +246,17 @@ export const filtrosContenido = z.object({
  * `.strict()`, mandar `status` o `approval` es un error, no se ignora en
  * silencio (quien lo manda cree que aprobó algo).
  */
+/**
+ * Fecha de un día del calendario de contenido. "2026-12-29" sin hora se guarda
+ * al MEDIODÍA de Bogotá, igual que el importador CSV. Con `fechaISO` quedaba en
+ * medianoche UTC, que en Colombia es el día anterior a las 7 p. m.: la primera
+ * carga de Lyra (27-dic-2026) salió corrida un día entera por eso.
+ */
+const fechaDia = z
+  .string()
+  .refine((v) => !Number.isNaN(Date.parse(v)), 'Fecha inválida. Usa formato ISO (2026-12-29 o 2026-12-29T15:00:00-05:00).')
+  .transform((v) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? `${v.trim()}T12:00:00-05:00` : v).toISOString());
+
 export const crearContenido = z
   .object({
     client_id: uuid,
@@ -255,9 +266,9 @@ export const crearContenido = z
     }),
     guion: texto(20000).optional(),
     caption: texto(5000).optional(),
-    fecha_publicacion: fechaISO.optional(),
-    fecha_grabacion: fechaISO.optional(),
-    fecha_edicion: fechaISO.optional(),
+    fecha_publicacion: fechaDia.optional(),
+    fecha_grabacion: fechaDia.optional(),
+    fecha_edicion: fechaDia.optional(),
     notas_produccion: texto(5000).optional(),
     /** Id de la pieza en el sistema que la entrega: reenviar no duplica. */
     external_id: texto(120).optional(),

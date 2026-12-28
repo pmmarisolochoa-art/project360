@@ -424,8 +424,10 @@ seccion('Contenido: crear y listar piezas');
   const llamada = estado.llamadasRpc.find((l) => l.nombre === 'api_contenido_crear');
   ok(!!llamada, 'crea por la función SQL, no contra la tabla');
   ok(llamada?.args?.p_agencia === AG_A, 'usa la agencia de la key');
-  ok(llamada?.args?.p_recording_date?.startsWith('2026-12-27') && llamada?.args?.p_editing_date?.startsWith('2026-12-28'),
+  ok(llamada?.args?.p_recording_date === '2026-12-27T17:00:00.000Z' && llamada?.args?.p_editing_date === '2026-12-28T17:00:00.000Z',
      'pasa fecha de grabación y de edición');
+  ok(llamada?.args?.p_publish_date === '2026-12-29T17:00:00.000Z',
+     `una fecha sin hora cae al mediodía de Bogotá, no a medianoche UTC (fue ${llamada?.args?.p_publish_date})`);
   ok(llamada?.args?.p_external_id === 'lyra-2026-12-28-P14', 'pasa el external_id (idempotencia)');
   ok(!('p_status' in (llamada?.args ?? {})) && !('p_approval' in (llamada?.args ?? {})),
      'NO manda estado ni aprobación: los fija la base');

@@ -68,6 +68,9 @@ def main():
     if len(args) != 1:
         sys.exit(__doc__)
     archivo = args[0]
+    if not Path(archivo).expanduser().is_file():
+        sys.exit(f'No encuentro el archivo: {archivo}\nPon la ruta completa del CSV, por ejemplo:\n  python3 {sys.argv[0]} ~/Documents/GitHub/marisol_cerebro/marca-personal-contexto/contenido/planes/2026-12-29_project360.csv')
+    archivo = str(Path(archivo).expanduser())
     llave = None if seco else leer_llave()
     creadas = existentes = 0
     errores = []

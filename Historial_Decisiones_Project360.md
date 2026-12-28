@@ -1651,3 +1651,18 @@ donde esa persona no trabaja, y eso ensucia los KPIs por cliente.
 ## 2026-12-23 — Lorenzo y Juan Camilo dejan de ser Dirección
 
 **Decisión de la founder ("puedes quitar a juan camilo y a lorenzo", confirmado con "Sí, quítaselo").** Se apagó `team_members.es_direccion` en sus fichas (las dos estaban en David Guerrero); ya no queda nadie con Dirección. Verificado en la base simulando a cada uno: `es_direccion()` = false. **Lo que siguen viendo, a propósito:** como **miembros editores** siguen asignados a Ikigai Agencia, David Guerrero y Andrea Torres, así que entran a `/mi-espacio` y ven esos clientes por la vía de miembro, no la de Dirección. Quitarles también esas asignaciones es otra decisión y no se tomó. La migración 074 y el rol quedan construidos para cuando se le asigne a alguien.
+
+## 2026-12-27 — Entrega semanal de contenido (Lyra) por API y CSV
+
+**Pedido de la founder:** que cada sábado entre a Project360 el contenido de dos semanas (guiones, copys y caption), con grabación fija sáb/dom, edición lun/mar y publicación lun-dom; y saber si se puede publicar directo desde la app.
+
+- **Publicado con su OK** (commits 15aeaa6, 39e75e3, f204a48; Vercel `success`) y **migración 075 aplicada**:
+  - `POST/GET /api/v1/content` (permisos `write:content` / `read:content`). Toda pieza entra **Sin empezar y pendiente**: mandar estado, aprobación o programación es 400. La API no aprueba, no programa ni publica. Idempotente por `external_id` (columna nueva con índice único por cliente).
+  - Importar CSV acepta `fecha_grabacion` y `fecha_edicion` (opcionales; los archivos viejos entran igual).
+  - Calendario: vista **"Todo"** con grabación, edición y publicación juntas.
+  - Panel de publicar: aviso de que el video debe llevar la música incrustada (la API de Instagram no agrega música de su biblioteca).
+  - La pantalla de llaves ofrece los permisos nuevos (misma trampa del 30-sep con `write:leads`).
+- **Verificado en la base** dentro de una transacción revertida: crea en `not_started`/`pending` con las tres fechas, el reenvío devuelve la misma pieza, un cliente de otra agencia da `cliente_no_encontrado`. El endpoint responde 401 sin llave.
+- **Carga automática:** `scripts/contenido/cargar_plan.py` (copia instalada en `~/.local/share/project360/`, fuera del Escritorio, para la tarea programada); lee la llave de `~/.config/project360/api-contenido.env` y nunca la imprime. Instrucciones para `lyra-sabado` en `marisol_cerebro/marca-personal-contexto/contenido/planes/CARGA-PROJECT360.md`.
+- **Publicar directo:** sí, desde el panel de la pieza (Publicar ahora / Programar, cron cada 10 min). Las 66 piezas publicadas hasta hoy están como `manual`: el primer reel publicado desde la app es la prueba de punta a punta.
+- **Pendiente de la founder:** crear la llave (Configuración → API y Desarrolladores) con "Crear piezas de contenido" y guardarla con `read -s`. La carga de las 9 piezas del 28-dic no se hizo: no estaba aprobada.

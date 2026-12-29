@@ -232,10 +232,28 @@ export const crearReunion = z
 // ── Contenido (entrega semanal de la Content Manager, 27-dic-2026) ───────────
 export const FORMATOS_CONTENIDO = ['reel', 'post', 'story', 'video', 'carousel', 'short'] as const;
 
+/**
+ * Filtro de un día del calendario de contenido, en hora de Bogotá, igual que
+ * `fechaDia` al guardar (auditoría 28-dic-2026 [4]). Las piezas de un día se
+ * guardan a las 12:00 de Bogotá; si "hasta=2026-12-29" fuera medianoche UTC,
+ * las del 29 quedaban fuera. Con hora explícita se respeta tal cual.
+ * Solo para contenido: tareas y reuniones siguen con `fechaISO`.
+ */
+const SOLO_DIA = /^\d{4}-\d{2}-\d{2}$/;
+const filtroDia = (borde: 'inicio' | 'fin') =>
+  z
+    .string()
+    .refine((v) => !Number.isNaN(Date.parse(v)), 'Fecha inválida. Usa formato ISO (2026-12-29 o 2026-12-29T15:00:00-05:00).')
+    .transform((v) => {
+      const t = v.trim();
+      if (!SOLO_DIA.test(t)) return new Date(t).toISOString();
+      return new Date(`${t}${borde === 'inicio' ? 'T00:00:00.000' : 'T23:59:59.999'}-05:00`).toISOString();
+    });
+
 export const filtrosContenido = z.object({
   client_id: uuid.optional(),
-  desde: fechaISO.optional(),
-  hasta: fechaISO.optional(),
+  desde: filtroDia('inicio').optional(),
+  hasta: filtroDia('fin').optional(),
   limite: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });

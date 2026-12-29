@@ -510,6 +510,8 @@ Devuelve `data.pieza.id` con `201` si la creó, o con `200` y
 `GET` acepta `client_id`, `desde` y `hasta` (por fecha de publicación),
 `limite` y `offset`, y devuelve `data.piezas` con estado, aprobación y las tres
 fechas (sin guion ni caption): sirve para verificar lo que se entregó.
+Una fecha de solo día se lee en hora de Bogotá: `desde=2026-12-28` empieza a
+las 00:00 de ese día y `hasta=2026-12-29` incluye todo el 29.
 
 ---
 

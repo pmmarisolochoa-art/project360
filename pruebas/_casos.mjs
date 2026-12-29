@@ -464,6 +464,19 @@ seccion('Contenido: crear y listar piezas');
   ok(estado.llamadasRpc[0]?.nombre === 'api_contenido_listar' && estado.llamadasRpc[0]?.args?.p_agencia === AG_A,
      'lista por la función SQL y filtra por la agencia de la key');
 
+  // Auditoría 28-dic [4]: "hasta" con solo día incluye las piezas de ese día
+  // (guardadas a las 12:00 de Bogotá = 17:00 UTC).
+  reset({ keys: [keyBase({ scopes: ['read:content'] })] });
+  r = await pedir(content, { url: `${U}?desde=2026-12-28&hasta=2026-12-29` });
+  const args = estado.llamadasRpc[0]?.args ?? {};
+  ok(args.p_desde === '2026-12-28T05:00:00.000Z', `desde con solo día = inicio del día en Bogotá (fue ${args.p_desde})`);
+  ok(args.p_hasta === '2026-12-30T04:59:59.999Z', `hasta con solo día = final del día en Bogotá (fue ${args.p_hasta})`);
+  ok(args.p_hasta >= '2026-12-29T17:00:00.000Z', 'una pieza del 29 (mediodía de Bogotá) queda dentro de hasta=2026-12-29');
+
+  reset({ keys: [keyBase({ scopes: ['read:content'] })] });
+  r = await pedir(content, { url: `${U}?hasta=2026-12-29T10:00:00Z` });
+  ok(estado.llamadasRpc[0]?.args?.p_hasta === '2026-12-29T10:00:00.000Z', 'hasta con hora explícita se respeta tal cual');
+
   reset({ keys: [keyBase({ scopes: ['write:tasks'] })] });
   r = await pedir(content, { url: U, metodo: 'POST', body: base });
   ok(r.status === 403, 'una llave de tareas NO crea contenido → 403');

@@ -28,7 +28,8 @@ interface TeamMembersState {
   members: TeamMember[];
   /** Reemplaza todo el set (usado en bootstrap). */
   hydrate: (members: TeamMember[]) => void;
-  add: (member: TeamMember) => void;
+  /** Devuelve si la base la guardó de verdad (false = falló y ya se revirtió). */
+  add: (member: TeamMember) => Promise<boolean>;
   /** Agrega solo al estado local (la fila ya la creó el backend — no re-inserta). */
   addLocal: (member: TeamMember) => void;
   update: (id: string, patch: Partial<TeamMember>) => void;
@@ -45,8 +46,13 @@ export const useTeamMembersStore = create<TeamMembersState>((set, get) => ({
     set({ members: upsert(antes, member) });
     // Aquí el alta puede ser un reemplazo (upsert), así que revertir es
     // devolver la lista a como estaba: no basta con quitar por id.
-    void TeamMembersRepo.create(member).catch(
-      onWriteError('teamMembers.create', 'No se pudo guardar a esa persona. Se quitó de la lista: vuelve a intentarlo.', () => set({ members: antes })),
+    const fallo = onWriteError('teamMembers.create', 'No se pudo guardar a esa persona. Se quitó de la lista: vuelve a intentarlo.', () => set({ members: antes }));
+    return TeamMembersRepo.create(member).then(
+      () => true,
+      (e: unknown) => {
+        fallo(e);
+        return false;
+      },
     );
   },
 

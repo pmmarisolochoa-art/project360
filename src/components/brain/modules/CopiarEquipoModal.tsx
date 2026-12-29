@@ -74,6 +74,11 @@ export function CopiarEquipoModal({ destino, onClose }: { destino: Client; onClo
     if (!aCopiar.length) return;
     setCopiando(true);
     try {
+      // Una por una y esperando a la base (auditoría 21-ago [4], R-43): el
+      // aviso de éxito cuenta solo las que se guardaron de verdad. En serie y
+      // no en paralelo porque cada alta, si falla, revierte la lista a como
+      // estaba justo antes de ella.
+      const fallidas: string[] = [];
       for (const m of aCopiar) {
         const nueva: TeamMember = {
           id: genId(),
@@ -87,13 +92,21 @@ export function CopiarEquipoModal({ destino, onClose }: { destino: Client; onClo
           kpis: emptyKpis(),
           createdAt: new Date().toISOString(),
         };
-        add(nueva);
+        if (!(await add(nueva))) fallidas.push(m.nombre);
       }
-      const sinCorreo = aCopiar.filter((m) => !m.email).length;
+      const copiadas = aCopiar.filter((m) => !fallidas.includes(m.nombre));
+      if (copiadas.length === 0) {
+        toast.error(`No se copió a nadie a ${destino.name}: la base rechazó las ${aCopiar.length} altas. Vuelve a intentarlo.`);
+        return;
+      }
+      const sinCorreo = copiadas.filter((m) => !m.email).length;
       toast.success(
-        `${aCopiar.length} persona${aCopiar.length === 1 ? '' : 's'} copiada${aCopiar.length === 1 ? '' : 's'} a ${destino.name}.` +
+        `${copiadas.length} persona${copiadas.length === 1 ? '' : 's'} copiada${copiadas.length === 1 ? '' : 's'} a ${destino.name}.` +
           (sinCorreo ? ` ${sinCorreo} sin correo — complétalos para que reciban los reportes.` : ''),
       );
+      if (fallidas.length) {
+        toast.error(`No se pudieron copiar ${fallidas.length}: ${fallidas.join(', ')}. Vuelve a abrir "Copiar equipo" para reintentar.`);
+      }
       onClose();
     } finally {
       setCopiando(false);

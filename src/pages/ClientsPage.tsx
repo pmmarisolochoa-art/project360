@@ -86,7 +86,7 @@ export function ClientsPage() {
             <span className="gradient-text">Clientes</span>
           </h1>
           <p className="text-sm text-text-secondary mt-1.5">
-            {clients.length} cerebros · {totalPending} tareas pendientes en total
+            {clients.length - espaciosAgencia.length} cerebros · {totalPending} tareas pendientes en total
           </p>
         </div>
         <div className="flex items-center gap-2">

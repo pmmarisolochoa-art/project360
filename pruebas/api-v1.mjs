@@ -30,6 +30,7 @@ await build({
     ropre: join(aqui, '../api/v1/ropre/index.ts'),
     deliverables: join(aqui, '../api/v1/deliverables/index.ts'),
     content: join(aqui, '../api/v1/content/index.ts'),
+    video: join(aqui, '../api/v1/content/video.ts'),
   },
   bundle: true,
   format: 'esm',

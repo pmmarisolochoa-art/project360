@@ -149,7 +149,8 @@ export function ContentPublicacionPanel({
     if (cuando.getTime() < Date.now() + 5 * 60 * 1000) { toast.error('Programa al menos 5 minutos en el futuro.'); return; }
     void accion('programar', async () => {
       await persistir();
-      cambiar({ status: 'scheduled', publishAt: cuando.toISOString(), publishDate: cuando.toISOString(), publishError: '' });
+      // Programar es aprobar: el publicador solo saca piezas con approval 'approved'.
+      cambiar({ status: 'scheduled', approval: 'approved', approvalDate: new Date().toISOString(), publishAt: cuando.toISOString(), publishDate: cuando.toISOString(), publishError: '' });
       toast.success(`Programada para ${format(cuando, "EEE d 'de' MMM, h:mm a", { locale: es })}`);
     });
   };

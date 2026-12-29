@@ -511,6 +511,28 @@ Devuelve `data.pieza.id` con `201` si la creó, o con `200` y
 `limite` y `offset`, y devuelve `data.piezas` con estado, aprobación y las tres
 fechas (sin guion ni caption): sirve para verificar lo que se entregó.
 
+
+### 5.14 Entregar el video final de una pieza
+
+`POST /api/v1/content/video` — permiso `write:content`
+
+Adjunta a una pieza ya creada su video final (MP4 o MOV, hasta 50 MB), el
+caption y la hora propuesta de publicación. Va en dos pasos porque el video no
+cabe en el cuerpo de una llamada:
+
+1. `{ "paso": "preparar", "client_id", "external_id", "nombre_archivo", "tamano_bytes", "tipo": "video/mp4" }`
+   → devuelve `data.subida` con una dirección firmada: se sube el archivo con
+   `PUT` a `subida.url`, con la cabecera `Content-Type` indicada.
+2. `{ "paso": "entregar", "client_id", "external_id", "ruta": subida.ruta, "caption", "publicar_en": "2026-12-30 19:00" }`
+
+`publicar_en` sin zona horaria se entiende en **hora de Bogotá**.
+
+**La API no aprueba ni programa.** La pieza queda en revisión, con aprobación
+pendiente. Solo la dueña de la agencia la aprueba en Project360, y recién ahí
+queda programada. Si la hora ya pasó cuando aprueba, la app le pide otra. Si
+después se cambia el video o el caption, la pieza vuelve a pendiente.
+
+Script listo: `scripts/contenido/subir_video.py`.
 ---
 
 ## 6. Códigos de error

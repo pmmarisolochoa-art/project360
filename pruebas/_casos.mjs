@@ -22,6 +22,7 @@ import clients from './.build/clients.js';
 import team from './.build/team.js';
 import ropre from './.build/ropre.js';
 import deliverables from './.build/deliverables.js';
+import video from './.build/video.js';
 import content from './.build/content.js';
 
 process.env.VITE_SUPABASE_URL = 'https://falso.supabase.co';
@@ -467,6 +468,76 @@ seccion('Contenido: crear y listar piezas');
   reset({ keys: [keyBase({ scopes: ['write:tasks'] })] });
   r = await pedir(content, { url: U, metodo: 'POST', body: base });
   ok(r.status === 403, 'una llave de tareas NO crea contenido → 403');
+}
+
+// ═══ CONTENIDO: video final por la API + aprobación (29-dic-2026) ═══
+seccion('Contenido: entregar video final');
+{
+  const U = 'https://app.com/api/v1/content/video';
+  const CLI = '33333333-3333-4333-8333-333333333333';
+  const PIEZA = { id: 'pz-1', client_id: CLI, external_id: 'R03', agency_id: AG_A, status: 'not_started', ig_media_id: null, title: 'Escuchar o consejo (R03)' };
+  const prep = { paso: 'preparar', client_id: CLI, external_id: 'R03', nombre_archivo: 'R03.mp4', tamano_bytes: 30 * 1048576, tipo: 'video/mp4' };
+  const llave = () => reset({ keys: [keyBase({ scopes: ['write:content'] })], piezas: [{ ...PIEZA }] });
+
+  llave();
+  let r = await pedir(video, { url: U, metodo: 'POST', body: prep });
+  let c = await r.json();
+  ok(r.status === 200 && c.data?.subida?.metodo === 'PUT' && c.data.subida.ruta.startsWith(`contenido/${CLI}/pz-1/video/`),
+     `preparar → dirección firmada para subir directo (fue ${r.status})`);
+  const ruta = c.data?.subida?.ruta;
+
+  llave();
+  r = await pedir(video, { url: U, metodo: 'POST', body: { ...prep, tamano_bytes: 51 * 1048576 } });
+  ok(r.status === 400 && estado.subidasFirmadas.length === 0, 'video de más de 50 MB → 400 y no se prepara la subida');
+
+  llave();
+  r = await pedir(video, { url: U, metodo: 'POST', body: { ...prep, tipo: 'image/jpeg' } });
+  ok(r.status === 400, 'un archivo que no es MP4/MOV → 400');
+
+  // Aislamiento: la misma pieza, pero de un cliente de OTRA agencia.
+  reset({ keys: [keyBase({ scopes: ['write:content'] })], piezas: [{ ...PIEZA, agency_id: 'otra-agencia' }] });
+  r = await pedir(video, { url: U, metodo: 'POST', body: prep });
+  ok(r.status === 404 && estado.subidasFirmadas.length === 0, 'pieza de otra agencia → 404, no se prepara subida');
+
+  const entregar = { paso: 'entregar', client_id: CLI, external_id: 'R03', ruta, caption: 'Hoy no necesito consejos.', publicar_en: '2026-12-30 19:00' };
+
+  llave();
+  r = await pedir(video, { url: U, metodo: 'POST', body: entregar });
+  ok(r.status === 400 && estado.llamadasRpc.length === 0, 'entregar sin haber subido el archivo → 400');
+
+  llave(); estado.archivos[ruta] = 30 * 1048576;
+  estado.rpcResp.api_contenido_entregar_video = { data: [{ id: 'pz-1', titulo: PIEZA.title, estado: 'review', aprobacion: 'pending' }], error: null };
+  r = await pedir(video, { url: U, metodo: 'POST', body: entregar });
+  c = await r.json();
+  const l = estado.llamadasRpc.find((x) => x.nombre === 'api_contenido_entregar_video');
+  ok(r.status === 200 && c.data?.pieza?.aprobacion === 'pending' && c.data.pieza.estado === 'review',
+     `entregar → queda en revisión y pendiente (fue ${r.status})`);
+  ok(l?.args?.p_agencia === AG_A, 'entregar usa la agencia de la llave');
+  ok(l?.args?.p_publish_at === '2026-12-31T00:00:00.000Z', `"2026-12-30 19:00" se entiende en hora de Bogotá (fue ${l?.args?.p_publish_at})`);
+  ok(!Object.keys(l?.args ?? {}).some((k) => /approv|status|aprob|estado/.test(k)), 'la API no manda aprobación ni estado: no puede aprobar');
+
+  for (const extra of [{ aprobado: true }, { approval: 'approved' }, { status: 'scheduled' }]) {
+    llave(); estado.archivos[ruta] = 30 * 1048576;
+    r = await pedir(video, { url: U, metodo: 'POST', body: { ...entregar, ...extra } });
+    ok(r.status === 400 && estado.llamadasRpc.length === 0, `mandar ${Object.keys(extra)[0]} → 400 y no toca la pieza`);
+  }
+
+  llave(); estado.archivos[ruta] = 52 * 1048576;
+  r = await pedir(video, { url: U, metodo: 'POST', body: entregar });
+  ok(r.status === 400 && estado.borrados.includes(ruta) && estado.llamadasRpc.length === 0,
+     'el archivo subido pesa más de 50 MB → 400, se borra y no se adjunta');
+
+  llave(); estado.archivos[`contenido/${CLI}/otra-pieza/video/x.mp4`] = 1000;
+  r = await pedir(video, { url: U, metodo: 'POST', body: { ...entregar, ruta: `contenido/${CLI}/otra-pieza/video/x.mp4` } });
+  ok(r.status === 400 && estado.llamadasRpc.length === 0, 'una ruta de otra pieza → 400 (no se adjunta un archivo ajeno)');
+
+  llave();
+  r = await pedir(video, { url: U, metodo: 'POST', body: { ...entregar, publicar_en: '2026-12-30' } });
+  ok(r.status === 400, 'publicar_en sin hora → 400');
+
+  reset({ keys: [keyBase({ scopes: ['read:content'] })], piezas: [{ ...PIEZA }] });
+  r = await pedir(video, { url: U, metodo: 'POST', body: prep });
+  ok(r.status === 403, 'una llave de solo lectura no sube videos → 403');
 }
 
 console.log(fallos === 0 ? `🟢 ${total}/${total} PASARON` : `🔴 ${fallos} de ${total} FALLARON`);

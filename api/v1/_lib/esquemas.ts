@@ -275,6 +275,45 @@ export const crearContenido = z
   })
   .strict();
 
+/** Video final de un reel: hasta 50 MB (límite del almacenamiento y de la app). */
+export const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
+export const TIPOS_VIDEO = ['video/mp4', 'video/quicktime'] as const;
+
+/**
+ * Hora de publicación propuesta. "2026-12-30 19:00" (sin zona) se entiende en
+ * hora de Bogotá; también acepta ISO con zona. Siempre con hora: una fecha sola
+ * no dice cuándo publicar.
+ */
+const horaBogota = z
+  .string()
+  .trim()
+  .refine((v) => /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(v), 'publicar_en necesita fecha y hora, por ejemplo "2026-12-30 19:00" (hora de Bogotá).')
+  .transform((v) => (/[zZ]|[+-]\d{2}:?\d{2}$/.test(v) ? v : `${v.replace(' ', 'T').slice(0, 16)}:00-05:00`))
+  .refine((v) => !Number.isNaN(Date.parse(v)), 'publicar_en no es una fecha válida.')
+  .transform((v) => new Date(v).toISOString());
+
+export const prepararVideo = z
+  .object({
+    paso: z.literal('preparar'),
+    client_id: uuid,
+    external_id: texto(120, 1),
+    nombre_archivo: texto(200, 1),
+    tamano_bytes: z.number().int().positive().max(VIDEO_MAX_BYTES, 'El video pesa más de 50 MB: expórtalo más liviano.'),
+    tipo: z.enum(TIPOS_VIDEO, { errorMap: () => ({ message: 'El video debe ser MP4 o MOV (video/mp4 o video/quicktime).' }) }),
+  })
+  .strict();
+
+export const entregarVideo = z
+  .object({
+    paso: z.literal('entregar'),
+    client_id: uuid,
+    external_id: texto(120, 1),
+    ruta: texto(400, 1),
+    caption: texto(2200, 1),
+    publicar_en: horaBogota,
+  })
+  .strict();
+
 export function mensajeDeError(e: z.ZodError): string {
   return e.issues
     .slice(0, 4)

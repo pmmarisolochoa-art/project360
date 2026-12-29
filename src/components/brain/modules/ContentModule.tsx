@@ -11,6 +11,7 @@ import { ContentResultsTab } from './ContentResultsTab';
 import { ContentPiecesGrid } from './ContentPiecesGrid';
 import { ContentHooksCtaTab } from './ContentHooksCtaTab';
 import { ContentPublicacionPanel } from './ContentPublicacionPanel';
+import { VideosPorAprobar } from './VideosPorAprobar';
 import { ContentHooksBank } from './ContentHooksBank';
 import { DIAS_ATASCADA, ESTADOS_ABIERTOS, diasEnPipeline, estaAtascada } from '@/utils/contentPipeline';
 import {
@@ -116,6 +117,7 @@ export function ContentModule({ client, readOnly = false }: { client: Client; re
 
   return (
     <div className="space-y-4">
+      <VideosPorAprobar pieces={pieces} accent={accent} />
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="inline-flex rounded-[10px] border border-border-default bg-bg-surface p-1">
           {(['resultados', 'piezas', 'hooks', 'pipeline', 'kpis'] as const).map((t) => (

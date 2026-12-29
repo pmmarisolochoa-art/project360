@@ -40,6 +40,9 @@ async function handler(req: Request): Promise<Response> {
   const { data: pendientes } = await admin.from('content_pieces')
     .select('id, client_id, title, format, caption, copy_text, media_url, media_urls, ig_container_id')
     .eq('status', 'scheduled')
+    // Sin aprobación no sale nunca (29-dic-2026): ni aunque alguien la deje
+    // "programada" a mano. Aprobar es de la dueña (contenido_aprobar_programar).
+    .eq('approval', 'approved')
     .lte('publish_at', new Date().toISOString())
     .or('publish_error.is.null,publish_error.eq.')
     .is('ig_media_id', null)

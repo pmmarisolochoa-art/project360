@@ -12,17 +12,23 @@
 --      review/pending y publish_at como hora PROPUESTA.
 --   2. Solo la dueña aprueba (contenido_aprobar_programar). Si la hora ya pasó
 --      (o faltan menos de 5 min) no se programa: hay que elegir otra.
---   3. Cambiar el video o el caption de una pieza aprobada y no publicada la
+--   3. Cambiar el video, la portada o el caption de una pieza aprobada y no publicada la
 --      devuelve a pendiente y la desprograma (trigger contenido_reaprobar).
 
+-- Portada del reel (cover_url de Meta): JPEG, máx. 8 MB, pública, 9:16
+-- recomendada. Si se manda, Instagram la usa en vez de un cuadro del video.
+alter table public.content_pieces add column if not exists cover_url text;
+
 -- ── 1. Entregar video por la API ───────────────────────────────────────────
+drop function if exists public.api_contenido_entregar_video(uuid, uuid, text, text, text, timestamptz);
 create or replace function public.api_contenido_entregar_video(
   p_agencia     uuid,
   p_client_id   uuid,
   p_external_id text,
   p_media_url   text,
   p_caption     text,
-  p_publish_at  timestamptz
+  p_publish_at  timestamptz,
+  p_cover_url   text default null
 )
 returns table (id uuid, titulo text, estado text, aprobacion text, publicar_en timestamptz)
 language plpgsql
@@ -52,6 +58,7 @@ begin
   update public.content_pieces cp set
     media_url      = p_media_url,
     media_urls     = jsonb_build_array(p_media_url),
+    cover_url      = nullif(p_cover_url, ''),
     caption        = p_caption,
     copy_text      = p_caption,
     publish_at     = p_publish_at,
@@ -70,10 +77,10 @@ end;
 $$;
 
 comment on function public.api_contenido_entregar_video is
-  'API v1: adjunta el video final, caption y hora propuesta. SIEMPRE deja la pieza en review/pending, sin programar.';
+  'API v1: adjunta el video final, la portada (opcional), caption y hora propuesta. SIEMPRE deja la pieza en review/pending, sin programar.';
 
-revoke all on function public.api_contenido_entregar_video(uuid, uuid, text, text, text, timestamptz) from public, anon, authenticated;
-grant execute on function public.api_contenido_entregar_video(uuid, uuid, text, text, text, timestamptz) to service_role;
+revoke all on function public.api_contenido_entregar_video(uuid, uuid, text, text, text, timestamptz, text) from public, anon, authenticated;
+grant execute on function public.api_contenido_entregar_video(uuid, uuid, text, text, text, timestamptz, text) to service_role;
 
 -- ── 2. Aprobar y programar (solo la dueña) ─────────────────────────────────
 create or replace function public.contenido_aprobar_programar(
@@ -135,7 +142,7 @@ comment on function public.contenido_aprobar_programar is
 revoke all on function public.contenido_aprobar_programar(uuid, timestamptz) from public, anon;
 grant execute on function public.contenido_aprobar_programar(uuid, timestamptz) to authenticated;
 
--- ── 3. Cambiar video o caption después de aprobar → vuelve a pendiente ─────
+-- ── 3. Cambiar video, portada o caption después de aprobar → vuelve a pendiente ─────
 create or replace function public.contenido_reaprobar()
 returns trigger
 language plpgsql
@@ -147,7 +154,8 @@ begin
      and coalesce(new.status, '') <> 'published'
      and (new.media_url  is distinct from old.media_url
        or new.media_urls is distinct from old.media_urls
-       or new.caption    is distinct from old.caption)
+       or new.caption    is distinct from old.caption
+       or new.cover_url  is distinct from old.cover_url)
   then
     new.approval      := 'pending';
     new.approval_date := null;

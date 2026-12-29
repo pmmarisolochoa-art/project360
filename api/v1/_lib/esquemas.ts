@@ -278,6 +278,8 @@ export const crearContenido = z
 /** Video final de un reel: hasta 50 MB (límite del almacenamiento y de la app). */
 export const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 export const TIPOS_VIDEO = ['video/mp4', 'video/quicktime'] as const;
+/** Portada del reel: Meta solo acepta JPEG de hasta 8 MB (cover_url). */
+export const PORTADA_MAX_BYTES = 8 * 1024 * 1024;
 
 /**
  * Hora de publicación propuesta. "2026-12-30 19:00" (sin zona) se entiende en
@@ -300,6 +302,14 @@ export const prepararVideo = z
     nombre_archivo: texto(200, 1),
     tamano_bytes: z.number().int().positive().max(VIDEO_MAX_BYTES, 'El video pesa más de 50 MB: expórtalo más liviano.'),
     tipo: z.enum(TIPOS_VIDEO, { errorMap: () => ({ message: 'El video debe ser MP4 o MOV (video/mp4 o video/quicktime).' }) }),
+    /** Portada opcional. Instagram solo acepta JPEG: un PNG se convierte antes de subirlo. */
+    portada: z
+      .object({
+        tamano_bytes: z.number().int().positive().max(PORTADA_MAX_BYTES, 'La portada pesa más de 8 MB (límite de Instagram).'),
+        tipo: z.literal('image/jpeg', { errorMap: () => ({ message: 'La portada debe ser JPG: Instagram no acepta PNG. Conviértela antes de subirla.' }) }),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -309,6 +319,7 @@ export const entregarVideo = z
     client_id: uuid,
     external_id: texto(120, 1),
     ruta: texto(400, 1),
+    ruta_portada: texto(400, 1).optional(),
     caption: texto(2200, 1),
     publicar_en: horaBogota,
   })

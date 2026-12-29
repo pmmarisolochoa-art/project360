@@ -398,6 +398,8 @@ async function esperarContenedor(c: Conexion, containerId: string, maxMs: number
 export interface PiezaPublicable {
   id: string; client_id: string; format: string; caption: string | null; copy_text: string | null;
   media_url: string | null; media_urls: string[] | null; ig_container_id: string | null;
+  /** Portada del reel (JPEG público). Si no hay, Instagram usa un cuadro del video. */
+  cover_url?: string | null;
 }
 
 export type ResultadoPublicar =
@@ -442,7 +444,9 @@ export async function publicarPieza(admin: SupabaseClient, p: PiezaPublicable, e
         containerId = (await graph(`${c.igId}/media`, c.token, { media_type: 'CAROUSEL', children: hijos.join(','), caption }, 'POST')).id;
       } else if (tipo === 'REELS') {
         if (!ES_VIDEO.test(archivos[0])) throw new Error('Un reel necesita un video (MP4 o MOV).');
-        containerId = (await graph(`${c.igId}/media`, c.token, { media_type: 'REELS', video_url: archivos[0], caption, share_to_feed: 'true' }, 'POST')).id;
+        const reel: Record<string, string> = { media_type: 'REELS', video_url: archivos[0], caption, share_to_feed: 'true' };
+        if (p.cover_url) reel.cover_url = p.cover_url;
+        containerId = (await graph(`${c.igId}/media`, c.token, reel, 'POST')).id;
       } else if (tipo === 'STORIES') {
         const params: Record<string, string> = { media_type: 'STORIES' };
         if (ES_VIDEO.test(archivos[0])) params.video_url = archivos[0]; else params.image_url = archivos[0];

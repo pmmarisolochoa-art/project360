@@ -5,7 +5,8 @@
  * hora propuesta de publicación. Dos pasos, porque un video de hasta 50 MB no
  * cabe en el cuerpo de una función (límite de Vercel: 4,5 MB):
  *
- *   1. { paso:'preparar', client_id, external_id, nombre_archivo, tamano_bytes, tipo }
+ *   1. { paso:'preparar', client_id, external_id, nombre_archivo, tamano_bytes, tipo,
+ *        portada?: { tamano_bytes, tipo:'image/jpeg' } }
  *      → devuelve una dirección firmada para SUBIR el archivo directo al
  *        almacenamiento (PUT), válida 2 horas.
  *   2. { paso:'entregar', client_id, external_id, ruta, caption, publicar_en }
@@ -17,12 +18,21 @@
  */
 
 import { proteger, exito, error, errorInterno, CODIGOS, type Contexto } from '../_lib/auth';
-import { prepararVideo, entregarVideo, mensajeDeError, VIDEO_MAX_BYTES } from '../_lib/esquemas';
+import { prepararVideo, entregarVideo, mensajeDeError, VIDEO_MAX_BYTES, PORTADA_MAX_BYTES } from '../_lib/esquemas';
 
 export const config = { runtime: 'edge' };
 
 const BUCKET = 'client-assets';
 const carpeta = (clientId: string, piezaId: string) => `contenido/${clientId}/${piezaId}/video`;
+const carpetaPortada = (clientId: string, piezaId: string) => `contenido/${clientId}/${piezaId}/portada`;
+
+/** Busca un archivo subido y devuelve su tamaño, o null si no está. */
+async function tamanoSubido(ctx: Contexto, dir: string, nombre: string): Promise<number | null> {
+  const { data, error: e } = await ctx.admin.storage.from(BUCKET).list(dir, { search: nombre, limit: 5 });
+  if (e) throw e;
+  const f = (data ?? []).find((x) => x.name === nombre);
+  return f ? Number((f.metadata as { size?: number } | null)?.size ?? 0) : null;
+}
 
 /** La pieza existe, es de un cliente de ESTA agencia y no está publicada. */
 async function buscarPieza(ctx: Contexto, clientId: string, externalId: string) {
@@ -53,6 +63,13 @@ async function manejar(ctx: Contexto): Promise<Response> {
     const ruta = `${carpeta(p.client_id, pieza.id)}/${Date.now()}.${ext}`;
     const { data, error: e } = await ctx.admin.storage.from(BUCKET).createSignedUploadUrl(ruta);
     if (e || !data) return errorInterno('POST /content/video preparar', e);
+    let subidaPortada: Record<string, unknown> | null = null;
+    if (p.portada) {
+      const rutaP = `${carpetaPortada(p.client_id, pieza.id)}/${Date.now()}.jpg`;
+      const { data: dp, error: ep } = await ctx.admin.storage.from(BUCKET).createSignedUploadUrl(rutaP);
+      if (ep || !dp) return errorInterno('POST /content/video preparar portada', ep);
+      subidaPortada = { metodo: 'PUT', url: dp.signedUrl, cabeceras: { 'Content-Type': 'image/jpeg' }, ruta: rutaP, vence_en_minutos: 120 };
+    }
     return exito({
       subida: {
         metodo: 'PUT',
@@ -61,7 +78,8 @@ async function manejar(ctx: Contexto): Promise<Response> {
         ruta,
         vence_en_minutos: 120,
       },
-      siguiente: 'Sube el archivo con PUT a subida.url y luego llama { paso:"entregar", ruta, caption, publicar_en }.',
+      subida_portada: subidaPortada,
+      siguiente: 'Sube los archivos con PUT y luego llama { paso:"entregar", ruta, ruta_portada, caption, publicar_en }.',
     });
   }
 
@@ -78,15 +96,26 @@ async function manejar(ctx: Contexto): Promise<Response> {
     if (!p.ruta.startsWith(`${dir}/`) || p.ruta.includes('..')) {
       return error(CODIGOS.DATOS_INVALIDOS, 'La ruta no corresponde a esta pieza. Usa la que devolvió el paso "preparar".', 400);
     }
-    const nombre = p.ruta.slice(dir.length + 1);
-    const { data: lista, error: eList } = await ctx.admin.storage.from(BUCKET).list(dir, { search: nombre, limit: 5 });
-    if (eList) return errorInterno('POST /content/video entregar (list)', eList);
-    const archivo = (lista ?? []).find((f) => f.name === nombre);
-    if (!archivo) return error(CODIGOS.DATOS_INVALIDOS, 'El video no está subido todavía. Súbelo con PUT a la dirección del paso "preparar".', 400);
-    const tamano = Number((archivo.metadata as { size?: number } | null)?.size ?? 0);
+    const tamano = await tamanoSubido(ctx, dir, p.ruta.slice(dir.length + 1));
+    if (tamano === null) return error(CODIGOS.DATOS_INVALIDOS, 'El video no está subido todavía. Súbelo con PUT a la dirección del paso "preparar".', 400);
     if (tamano > VIDEO_MAX_BYTES) {
       await ctx.admin.storage.from(BUCKET).remove([p.ruta]);
       return error(CODIGOS.DATOS_INVALIDOS, 'El video pesa más de 50 MB: expórtalo más liviano.', 400);
+    }
+
+    let portada: string | null = null;
+    if (p.ruta_portada) {
+      const dirP = carpetaPortada(p.client_id, pieza.id);
+      if (!p.ruta_portada.startsWith(`${dirP}/`) || p.ruta_portada.includes('..') || !p.ruta_portada.endsWith('.jpg')) {
+        return error(CODIGOS.DATOS_INVALIDOS, 'La ruta de la portada no corresponde a esta pieza. Usa la que devolvió el paso "preparar".', 400);
+      }
+      const tP = await tamanoSubido(ctx, dirP, p.ruta_portada.slice(dirP.length + 1));
+      if (tP === null) return error(CODIGOS.DATOS_INVALIDOS, 'La portada no está subida todavía.', 400);
+      if (tP > PORTADA_MAX_BYTES) {
+        await ctx.admin.storage.from(BUCKET).remove([p.ruta_portada]);
+        return error(CODIGOS.DATOS_INVALIDOS, 'La portada pesa más de 8 MB (límite de Instagram).', 400);
+      }
+      portada = ctx.admin.storage.from(BUCKET).getPublicUrl(p.ruta_portada).data.publicUrl;
     }
 
     const url = ctx.admin.storage.from(BUCKET).getPublicUrl(p.ruta).data.publicUrl;
@@ -97,6 +126,7 @@ async function manejar(ctx: Contexto): Promise<Response> {
       p_media_url: url,
       p_caption: p.caption,
       p_publish_at: p.publicar_en,
+      p_cover_url: portada,
     });
     if (e) {
       const m = e.message ?? '';
@@ -116,8 +146,11 @@ async function manejar(ctx: Contexto): Promise<Response> {
         aprobacion: 'pending',
         publicar_en: p.publicar_en,
         video: url,
+        portada,
       },
-      aviso: 'Queda pendiente de aprobación. No se publica hasta que Marisol la apruebe en Project360.',
+      aviso: portada
+        ? 'Queda pendiente de aprobación. No se publica hasta que Marisol la apruebe en Project360.'
+        : 'Queda pendiente de aprobación, SIN portada: Instagram usará el primer cuadro del video.',
     });
   }
 

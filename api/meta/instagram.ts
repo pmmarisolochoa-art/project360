@@ -121,7 +121,7 @@ async function handler(req: Request): Promise<Response> {
 async function cargarPieza(admin: SupabaseClient, id: string) {
   if (!id) return null;
   const { data } = await admin.from('content_pieces')
-    .select('id, client_id, format, caption, copy_text, media_url, media_urls, ig_container_id, ig_media_id, status, approval, published_via')
+    .select('id, client_id, format, caption, copy_text, media_url, media_urls, cover_url, ig_container_id, ig_media_id, status, approval, published_via')
     .eq('id', id).maybeSingle();
   return data;
 }

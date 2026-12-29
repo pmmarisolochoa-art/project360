@@ -38,7 +38,7 @@ async function handler(req: Request): Promise<Response> {
 
   // 1. Publicaciones programadas que ya tocan (o reels que quedaron procesando)
   const { data: pendientes } = await admin.from('content_pieces')
-    .select('id, client_id, title, format, caption, copy_text, media_url, media_urls, ig_container_id')
+    .select('id, client_id, title, format, caption, copy_text, media_url, media_urls, cover_url, ig_container_id')
     .eq('status', 'scheduled')
     // Sin aprobación no sale nunca (29-dic-2026): ni aunque alguien la deje
     // "programada" a mano. Aprobar es de la dueña (contenido_aprobar_programar).

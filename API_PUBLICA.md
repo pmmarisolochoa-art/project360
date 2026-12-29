@@ -527,6 +527,13 @@ cabe en el cuerpo de una llamada:
 
 `publicar_en` sin zona horaria se entiende en **hora de Bogotá**.
 
+**Portada (opcional, muy recomendada):** en "preparar" añade
+`"portada": { "tamano_bytes", "tipo": "image/jpeg" }` y recibirás también
+`subida_portada`. Instagram solo acepta **JPEG de hasta 8 MB**, 9:16 recomendado
+(1080x1920); si no es 9:16 recorta el centro. En "entregar" manda
+`ruta_portada`. Sin portada, Instagram usa un cuadro del video y la app lo
+avisa. El script convierte PNG a JPG solo.
+
 **La API no aprueba ni programa.** La pieza queda en revisión, con aprobación
 pendiente. Solo la dueña de la agencia la aprueba en Project360, y recién ahí
 queda programada. Si la hora ya pasó cuando aprueba, la app le pide otra. Si

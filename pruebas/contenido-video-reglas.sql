@@ -21,9 +21,11 @@ begin execute sql; return false; exception when others then return sqlerrm like 
 -- 1. Entregar por la API (otra agencia no puede)
 select pg_temp.ok(pg_temp.falla($$select public.api_contenido_entregar_video('bbbbbbbb-1111-4000-8000-000000000002','aaaaaaaa-2222-4000-8000-000000000001','R03','https://x/v.mp4','cap', now()+interval '1 day')$$, 'cliente_no_encontrado'),
   'otra agencia no puede entregar video a esta pieza');
-select public.api_contenido_entregar_video('aaaaaaaa-1111-4000-8000-000000000001','aaaaaaaa-2222-4000-8000-000000000001','R03','https://x/v1.mp4','caption 1', now()+interval '1 day');
+select public.api_contenido_entregar_video('aaaaaaaa-1111-4000-8000-000000000001','aaaaaaaa-2222-4000-8000-000000000001','R03','https://x/v1.mp4','caption 1', now()+interval '1 day', 'https://x/p1.jpg');
 select pg_temp.ok((select status='review' and approval='pending' and media_url='https://x/v1.mp4' and publish_at is not null from content_pieces where external_id='R03'),
   'entregar deja la pieza en revisión, pendiente, con video y hora propuesta');
+select pg_temp.ok((select cover_url='https://x/p1.jpg' from content_pieces where external_id='R03'),
+  'entregar guarda la portada');
 
 -- 2. Solo la dueña de ESA agencia aprueba
 select set_config('prueba.uid', 'bbbbbbbb-0000-4000-8000-000000000002', false);
@@ -34,7 +36,7 @@ select pg_temp.ok(pg_temp.falla($$select public.contenido_aprobar_programar('aaa
   'sin sesión (como la API) no se puede aprobar');
 select pg_temp.ok(not has_function_privilege('anon', 'public.contenido_aprobar_programar(uuid, timestamptz)', 'execute'),
   'un visitante anónimo no tiene permiso de aprobar');
-select pg_temp.ok(not has_function_privilege('authenticated', 'public.api_contenido_entregar_video(uuid, uuid, text, text, text, timestamptz)', 'execute'),
+select pg_temp.ok(not has_function_privilege('authenticated', 'public.api_contenido_entregar_video(uuid, uuid, text, text, text, timestamptz, text)', 'execute'),
   'desde la app no se llama la función de la API (solo el servidor)');
 
 -- 3. Hora vencida: no se programa
@@ -64,7 +66,15 @@ select public.api_contenido_entregar_video('aaaaaaaa-1111-4000-8000-000000000001
 select pg_temp.ok((select status='review' and approval='pending' from content_pieces where external_id='R03'),
   're-entregar por la API una pieza aprobada la devuelve a pendiente');
 
--- 6. Cambios que NO son video/caption no la desaprueban
+update content_pieces set cover_url = 'https://x/p2.jpg' where external_id='R03';
+select pg_temp.ok((select status='review' and approval='pending' from content_pieces where external_id='R03'),
+  'cambiar la portada de una pieza aprobada la devuelve a pendiente');
+select public.contenido_aprobar_programar('aaaaaaaa-3333-4000-8000-000000000001');
+select public.api_contenido_entregar_video('aaaaaaaa-1111-4000-8000-000000000001','aaaaaaaa-2222-4000-8000-000000000001','R03','https://x/v3.mp4','caption 3', now()+interval '1 day');
+select pg_temp.ok((select cover_url is null and approval='pending' from content_pieces where external_id='R03'),
+  're-entregar sin portada borra la anterior (no queda una portada de otro video) y pide aprobar de nuevo');
+
+-- 6. Cambios que NO son video/caption/portada no la desaprueban
 select public.contenido_aprobar_programar('aaaaaaaa-3333-4000-8000-000000000001');
 update content_pieces set publish_error = 'x', ig_container_id = 'c1' where external_id='R03';
 select pg_temp.ok((select status='scheduled' and approval='approved' from content_pieces where external_id='R03'),

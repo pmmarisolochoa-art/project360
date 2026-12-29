@@ -119,7 +119,23 @@ function TarjetaVideo({ piece, accent, puedeAprobar }: { piece: ContentPiece; ac
     <article className="rounded-[12px] border border-border-default bg-bg-surface overflow-hidden flex flex-col">
       <video src={video} controls playsInline preload="metadata" className="w-full h-[42vh] sm:h-auto sm:aspect-[9/16] sm:max-h-[60vh] bg-black object-contain" />
       <div className="p-3 space-y-2 flex-1 flex flex-col">
-        <div className="text-[14px] font-semibold leading-snug">{piece.title}</div>
+        <div className="flex gap-3">
+          {piece.coverUrl ? (
+            <a href={piece.coverUrl} target="_blank" rel="noreferrer" className="shrink-0" title="Ver la portada completa">
+              <img src={piece.coverUrl} alt={`Portada de ${piece.title}`} className="w-16 aspect-[9/16] rounded-[6px] object-cover border border-border-default" />
+              <span className="block text-center text-[10px] text-text-muted mt-0.5">Portada</span>
+            </a>
+          ) : null}
+          <div className="min-w-0 space-y-1.5">
+            <div className="text-[14px] font-semibold leading-snug">{piece.title}</div>
+            {!piece.coverUrl && (
+              <div className="flex gap-1.5 rounded-[8px] border border-status-warning/40 bg-status-warning/10 px-2 py-1.5 text-[12px] leading-snug">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-status-warning mt-0.5" />
+                <span><strong>Sin portada.</strong> Instagram usará un cuadro cualquiera del video.</span>
+              </div>
+            )}
+          </div>
+        </div>
         <div className={`flex items-center gap-1.5 text-[12px] ${vencida ? 'text-status-danger' : 'text-text-secondary'}`}>
           <Clock className="h-3.5 w-3.5" />
           {piece.publishAt ? horaBogota(piece.publishAt) : 'Sin hora'}

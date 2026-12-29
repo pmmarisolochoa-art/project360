@@ -119,6 +119,8 @@ export interface ContentPiece {
   permalink?: string;
   /** Archivos finales públicos (carrusel = varios, en orden). Los sube la app al almacenamiento. */
   mediaUrls?: string[];
+  /** Portada del reel (JPEG). Si falta, Instagram usa un cuadro del video. */
+  coverUrl?: string;
   /**
    * Miniatura y video de la publicación de Instagram (migración 070). Solo los
    * escribe el servidor al sincronizar; sus enlaces caducan en pocos días y se

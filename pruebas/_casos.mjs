@@ -538,6 +538,51 @@ seccion('Contenido: entregar video final');
   reset({ keys: [keyBase({ scopes: ['read:content'] })], piezas: [{ ...PIEZA }] });
   r = await pedir(video, { url: U, metodo: 'POST', body: prep });
   ok(r.status === 403, 'una llave de solo lectura no sube videos → 403');
+  // ── Portada del reel (Meta: solo JPEG, máx. 8 MB) ──
+  const dirP = `contenido/${CLI}/pz-1/portada`;
+  llave();
+  r = await pedir(video, { url: U, metodo: 'POST', body: { ...prep, portada: { tamano_bytes: 300000, tipo: 'image/jpeg' } } });
+  c = await r.json();
+  ok(r.status === 200 && c.data?.subida_portada?.ruta?.startsWith(`${dirP}/`) && c.data.subida_portada.ruta.endsWith('.jpg') && estado.subidasFirmadas.length === 2,
+     'preparar con portada → da también dirección firmada para el JPG');
+  llave();
+  r = await pedir(video, { url: U, metodo: 'POST', body: prep });
+  c = await r.json();
+  ok(r.status === 200 && c.data?.subida_portada === null, 'preparar sin portada → subida_portada vacía (es opcional)');
+  llave();
+  r = await pedir(video, { url: U, metodo: 'POST', body: { ...prep, portada: { tamano_bytes: 300000, tipo: 'image/png' } } });
+  ok(r.status === 400 && estado.subidasFirmadas.length === 0, 'portada PNG → 400 (Instagram solo acepta JPG; el script convierte)');
+  llave();
+  r = await pedir(video, { url: U, metodo: 'POST', body: { ...prep, portada: { tamano_bytes: 9 * 1048576, tipo: 'image/jpeg' } } });
+  ok(r.status === 400 && estado.subidasFirmadas.length === 0, 'portada de más de 8 MB → 400');
+
+  const rutaP = `${dirP}/1.jpg`;
+  llave(); estado.archivos[ruta] = 30 * 1048576; estado.archivos[rutaP] = 300000;
+  estado.rpcResp.api_contenido_entregar_video = { data: [{ id: 'pz-1', titulo: PIEZA.title, estado: 'review', aprobacion: 'pending' }], error: null };
+  r = await pedir(video, { url: U, metodo: 'POST', body: { ...entregar, ruta_portada: rutaP } });
+  c = await r.json();
+  let lp = estado.llamadasRpc.find((x) => x.nombre === 'api_contenido_entregar_video');
+  ok(r.status === 200 && typeof lp?.args?.p_cover_url === 'string' && lp.args.p_cover_url.endsWith(rutaP) && c.data?.pieza?.portada,
+     'entregar con portada → guarda su dirección pública');
+
+  llave(); estado.archivos[ruta] = 30 * 1048576;
+  estado.rpcResp.api_contenido_entregar_video = { data: [{ id: 'pz-1', titulo: PIEZA.title, estado: 'review', aprobacion: 'pending' }], error: null };
+  r = await pedir(video, { url: U, metodo: 'POST', body: entregar });
+  c = await r.json();
+  lp = estado.llamadasRpc.find((x) => x.nombre === 'api_contenido_entregar_video');
+  ok(r.status === 200 && lp?.args?.p_cover_url === null && /SIN portada/.test(c.data?.aviso ?? ''), 'entregar sin portada → avisa que irá sin portada');
+
+  llave(); estado.archivos[ruta] = 30 * 1048576;
+  r = await pedir(video, { url: U, metodo: 'POST', body: { ...entregar, ruta_portada: rutaP } });
+  ok(r.status === 400 && estado.llamadasRpc.length === 0, 'portada anunciada pero no subida → 400');
+
+  llave(); estado.archivos[ruta] = 30 * 1048576; estado.archivos[rutaP] = 9 * 1048576;
+  r = await pedir(video, { url: U, metodo: 'POST', body: { ...entregar, ruta_portada: rutaP } });
+  ok(r.status === 400 && estado.borrados.includes(rutaP) && estado.llamadasRpc.length === 0, 'portada subida de más de 8 MB → 400 y se borra');
+
+  llave(); estado.archivos[ruta] = 30 * 1048576; estado.archivos[`contenido/${CLI}/otra/portada/1.jpg`] = 1000;
+  r = await pedir(video, { url: U, metodo: 'POST', body: { ...entregar, ruta_portada: `contenido/${CLI}/otra/portada/1.jpg` } });
+  ok(r.status === 400 && estado.llamadasRpc.length === 0, 'portada de otra pieza → 400');
 }
 
 console.log(fallos === 0 ? `🟢 ${total}/${total} PASARON` : `🔴 ${fallos} de ${total} FALLARON`);

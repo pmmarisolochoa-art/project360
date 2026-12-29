@@ -75,6 +75,7 @@ globalThis.fetch = async (url, init) => {
   if (u.includes('/media_publish')) { llamadas.publish++; return r({ id: 'MEDIA' + llamadas.publish }); }
   if (u.endsWith('/IG1/media') && init?.method === 'POST') {
     llamadas.media++;
+    llamadas.ultimoCuerpo = Object.fromEntries(new URLSearchParams(String(init.body ?? '')));
     if (falla) return r({ error: { message: 'archivo inválido' } }, 400);
     return r({ id: 'CONT' + llamadas.media });
   }
@@ -147,6 +148,15 @@ check(fila().publish_error == null, 'no deja "No se publicó" en pantalla');
 fallaPermalink = false;
 err = null; try { await publicarPieza(admin, pieza(), 0); } catch (e) { err = e; }
 check(llamadas.publish === 1, `un reintento no vuelve a llamar a media_publish (llamadas: ${llamadas.publish})`);
+
+console.log('6. Portada del reel (cover_url)');
+reset({ format: 'reel', media_url: 'https://x.com/v.mp4', cover_url: 'https://x.com/portada.jpg' }); resetMeta();
+await publicarPieza(admin, pieza(), 0);
+check(llamadas.ultimoCuerpo?.media_type === 'REELS' && llamadas.ultimoCuerpo?.cover_url === 'https://x.com/portada.jpg',
+  `el reel se crea con su portada (cover_url=${llamadas.ultimoCuerpo?.cover_url})`);
+reset({ format: 'reel', media_url: 'https://x.com/v.mp4' }); resetMeta();
+await publicarPieza(admin, pieza(), 0);
+check(llamadas.ultimoCuerpo?.media_type === 'REELS' && !('cover_url' in (llamadas.ultimoCuerpo ?? {})), 'sin portada no se manda cover_url (Instagram usa un cuadro del video)');
 
 console.log(`\n${ok} ok, ${mal} fallidas`);
 process.exit(mal ? 1 : 0);

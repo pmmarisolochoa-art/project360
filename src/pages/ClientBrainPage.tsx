@@ -82,7 +82,7 @@ const MODULE_DESCRIPTIONS: Record<string, { description: string; features: strin
   },
   content: {
     description:
-      'Pipeline de contenido en Kanban + calendario editorial. Script y caption generados con IA usando la marca y el avatar del cliente.',
+      'Calendario de contenido y tablero de producción. Script y caption generados con IA usando la marca y el avatar del cliente.',
     features: [
       'Kanban: Sin empezar → Grabación → Edición → Revisión → Cliente → Aprobado/Rechazado → Programado → Publicado',
       'Calendario mensual por grabación / edición / aprobación / publicación',

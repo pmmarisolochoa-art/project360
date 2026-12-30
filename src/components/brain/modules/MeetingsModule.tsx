@@ -62,7 +62,7 @@ const TYPE_TONE: Record<MeetingType, 'info' | 'success' | 'warning' | 'accent' |
 export const TYPE_DESCRIPTION: Record<MeetingType, string> = {
   kickoff: '🚀 Primera reunión del proyecto. Define objetivos, expectativas y compromisos para los primeros 14 días.',
   weekly_metrics: '📊 Revisión semanal de métricas y avance de tareas. Decisiones de ajuste y prioridades de la próxima semana.',
-  content_strategy: '🎬 Pipeline de piezas, aprobaciones, ángulos y calendario de las próximas 2-4 semanas.',
+  content_strategy: '🎬 Piezas en producción, aprobaciones, ángulos y calendario de las próximas 2-4 semanas.',
   ads_review: '💰 ROAS por canal, hooks ganadores, A/B tests, decisiones de escala o pausa de campañas.',
   monthly_closing: '📅 Resultados del mes vs proyecciones, lecciones aprendidas y plan del próximo mes.',
   crisis: '🚨 Diagnóstico de causa raíz, plan de mitigación inmediato con responsables y deadline.',

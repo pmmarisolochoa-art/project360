@@ -80,7 +80,7 @@ export function ContentModule({ client, readOnly = false }: { client: Client; re
     clearSelection();
   };
 
-  // Filtros del Pipeline — acotan Kanban y Calendario a la vez; a diferencia
+  // Filtros de la pestaña Calendario — acotan Tablero y Calendario a la vez; a diferencia
   // de Ventas, Contenido no tiene fechas de cierre vs. creación que justifiquen
   // separar esto del universo de las KPIs, así que es un solo set de filtros.
   const [filtroPlataforma, setFiltroPlataforma] = useState<ContentPlatform | ''>('');
@@ -125,7 +125,7 @@ export function ContentModule({ client, readOnly = false }: { client: Client; re
               className="text-[12px] font-semibold rounded-[7px] px-3.5 py-1.5 transition-colors"
               style={tab === t ? { background: withAlpha(accent, 0.16), color: accent } : { color: 'var(--text-secondary)' }}
             >
-              {t === 'resultados' ? 'Resultados' : t === 'piezas' ? 'Piezas' : t === 'hooks' ? 'Hooks y CTA' : t === 'pipeline' ? 'Pipeline' : 'KPIs'}
+              {t === 'resultados' ? 'Resultados' : t === 'piezas' ? 'Piezas' : t === 'hooks' ? 'Hooks y CTA' : t === 'pipeline' ? 'Calendario' : 'KPIs'}
             </button>
           ))}
         </div>
@@ -145,11 +145,11 @@ export function ContentModule({ client, readOnly = false }: { client: Client; re
         <>
           <div className="surface p-3 flex items-center justify-between gap-2 flex-wrap">
             <div className="inline-flex rounded-[10px] border border-border-subtle bg-bg-base/40 p-0.5">
-              <ToggleButton active={view === 'kanban'} onClick={() => setView('kanban')} icon={<LayoutGrid className="h-3.5 w-3.5" />}>
-                Kanban Pipeline
-              </ToggleButton>
               <ToggleButton active={view === 'calendar'} onClick={() => setView('calendar')} icon={<CalendarDays className="h-3.5 w-3.5" />}>
-                Calendario de Contenidos
+                Calendario
+              </ToggleButton>
+              <ToggleButton active={view === 'kanban'} onClick={() => setView('kanban')} icon={<LayoutGrid className="h-3.5 w-3.5" />}>
+                Tablero
               </ToggleButton>
             </div>
 

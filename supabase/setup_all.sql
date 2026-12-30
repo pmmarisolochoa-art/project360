@@ -5,10 +5,11 @@
 --  Incluye:
 --    1. Schema base (11 tablas + índices + triggers + RLS)
 --    2. Migración 001: columnas adicionales de meetings
---    3. Migración 002: deshabilitar RLS (modo dev sin Auth)
+--    3. (retirada) ya NO deshabilita RLS
 --    4. Migración 003: seed data (3 clientes + 9 tareas + 4 reuniones)
 --
---  ⚠️ La migración 002 deshabilita RLS — NO usar tal cual en producción.
+--  ⚠️ OBSOLETO: solo cubre el esquema de los inicios (11 tablas). Para un
+--  entorno real usa schema.sql + TODAS las migraciones en orden (ver README).
 -- ════════════════════════════════════════════════════════════════════════════
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -205,21 +206,10 @@ alter table public.meetings
   add column if not exists completed boolean not null default false;
 
 -- ════════════════════════════════════════════════════════════════════════════
---  PARTE 3 — MIGRACIÓN 002: deshabilitar RLS (modo dev sin Auth)
---  ⚠️ NO USAR EN PRODUCCIÓN
+--  PARTE 3 — (retirada el 24-dic-2026) Antes aquí se deshabilitaba RLS en las
+--  tablas base. Se quitó: la app usa Supabase Auth y la privacidad vive en la
+--  base (R-07). Un entorno armado con este archivo deja RLS ENCENDIDO.
 -- ════════════════════════════════════════════════════════════════════════════
-
-alter table public.users                 disable row level security;
-alter table public.agencies              disable row level security;
-alter table public.clients               disable row level security;
-alter table public.client_team_members   disable row level security;
-alter table public.ropre_items           disable row level security;
-alter table public.tasks                 disable row level security;
-alter table public.meetings              disable row level security;
-alter table public.content_pieces        disable row level security;
-alter table public.ad_metrics_snapshots  disable row level security;
-alter table public.projections           disable row level security;
-alter table public.notifications         disable row level security;
 
 -- ════════════════════════════════════════════════════════════════════════════
 --  PARTE 4 — MIGRACIÓN 003: seed data (3 clientes + 9 tareas + 4 reuniones)

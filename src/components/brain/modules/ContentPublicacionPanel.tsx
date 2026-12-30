@@ -5,7 +5,7 @@ import {
   Link2, Copy, RefreshCw, Upload, X, Instagram, Send, CalendarClock, ExternalLink, AlertTriangle, Unlink, Loader2,
 } from 'lucide-react';
 import type { ContentPiece, ContentStatus } from '@/types/content';
-import { estadoTrasAprobacion } from '@/utils/contentAprobacion';
+import { estadoTrasAprobacion, piezaPublicable } from '@/utils/contentAprobacion';
 import { useContentStore } from '@/store/useContentStore';
 import { useContentMetricsStore } from '@/store/useContentMetricsStore';
 import { ContentMetricsRepo, getContentPiece } from '@/services/repositories';
@@ -46,7 +46,7 @@ export function ContentPublicacionPanel({
 
   const esInstagram = piece.platform === 'instagram';
   const archivos = piece.mediaUrls ?? [];
-  const aprobada = piece.approval === 'approved' || piece.status === 'approved' || piece.status === 'scheduled';
+  const aprobada = piezaPublicable(piece);
   const publicada = !!piece.igMediaId;
 
   useEffect(() => {
@@ -124,7 +124,7 @@ export function ContentPublicacionPanel({
 
   const listoParaPublicar = (): string | null => {
     if (!ig?.connected) return 'Conecta Instagram de este cliente primero (pestaña Resultados).';
-    if (!aprobada) return 'La pieza debe estar aprobada.';
+    if (!aprobada) return 'La dueña debe aprobar la pieza primero (Videos por aprobar).';
     if (!archivos.length) return 'Sube el archivo final.';
     if (piece.format === 'carousel' && archivos.length < 2) return 'Un carrusel necesita al menos 2 archivos.';
     return null;

@@ -73,7 +73,7 @@ if (ok !== casos.length) process.exit(1);
 // ── Regla única de estados por aprobación (hallazgo [3]) ──
 const out2 = join(aqui, '.build', 'contentAprobacion.mjs');
 await build({ entryPoints: [join(aqui, '../src/utils/contentAprobacion.ts')], bundle: true, format: 'esm', platform: 'neutral', outfile: out2, logLevel: 'error' });
-const { estadoTrasAprobacion } = await import(pathToFileURL(out2).href + '?t=' + Date.now());
+const { estadoTrasAprobacion, piezaPublicable } = await import(pathToFileURL(out2).href + '?t=' + Date.now());
 const casos2 = [
   ['nuevo enlace en pieza en revisión → enviada', 'review', 'enlace_enviado', 'sent_to_client'],
   ['nuevo enlace en pieza PROGRAMADA → conserva', 'scheduled', 'enlace_enviado', null],
@@ -87,3 +87,17 @@ let ok2 = 0;
 for (const [n, e, ev, esp] of casos2) { const r = estadoTrasAprobacion(e, ev); console.log(`${r === esp ? '✅' : '❌'} ${n}`); if (r === esp) ok2++; }
 console.log(ok2 === casos2.length ? `🟢 ${ok2}/${casos2.length} PASARON` : `🔴 ${casos2.length - ok2} FALLARON`);
 if (ok2 !== casos2.length) process.exit(1);
+
+// ── "Publicar ahora" exige lo mismo que el cron (auditoría 30-dic-2026, hallazgo [3]) ──
+const casos3 = [
+  ['aprobación aprobada → se publica', { approval: 'approved', status: 'scheduled' }, true],
+  ['aprobación aprobada en estado aprobado → se publica', { approval: 'approved', status: 'approved' }, true],
+  ['estado aprobado pero aprobación pendiente → NO', { approval: 'pending', status: 'approved' }, false],
+  ['programada pero aprobación pendiente → NO', { approval: 'pending', status: 'scheduled' }, false],
+  ['programada pero aprobación rechazada → NO', { approval: 'rejected', status: 'scheduled' }, false],
+  ['estado aprobado sin aprobación → NO', { approval: null, status: 'approved' }, false],
+];
+let ok3 = 0;
+for (const [n, p, esp] of casos3) { const r = typeof piezaPublicable === 'function' && piezaPublicable(p) === esp; console.log(`${r ? '✅' : '❌'} ${n}`); if (r) ok3++; }
+console.log(ok3 === casos3.length ? `🟢 ${ok3}/${casos3.length} PASARON` : `🔴 ${casos3.length - ok3} FALLARON`);
+if (ok3 !== casos3.length) process.exit(1);

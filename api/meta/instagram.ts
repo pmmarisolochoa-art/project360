@@ -13,6 +13,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { callerCanAccessClient, callerCanEditClient } from './_lib/clientAccess.js';
 import { getConexion, listarMedia, sincronizarCliente, publicarPieza, MetaError, PublicacionEnCurso } from './_lib/instagram.js';
+import { piezaPublicable } from '../../src/utils/contentAprobacion';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -102,8 +103,9 @@ async function handler(req: Request): Promise<Response> {
 
     if (accion === 'publicar') {
       if (pieza.status === 'published' && pieza.ig_media_id) return json({ error: 'Esta pieza ya está publicada.' }, 409);
-      if (pieza.approval !== 'approved' && pieza.status !== 'approved' && pieza.status !== 'scheduled') {
-        return json({ error: 'Solo se publican piezas aprobadas. Apruébala primero.' }, 409);
+      // Misma regla que el cron: sin aprobación no sale (src/utils/contentAprobacion.ts).
+      if (!piezaPublicable(pieza)) {
+        return json({ error: 'Solo se publican piezas aprobadas por la dueña. Apruébala primero en "Videos por aprobar".' }, 409);
       }
       const r = await publicarPieza(admin, pieza, 45000);
       return json(r);

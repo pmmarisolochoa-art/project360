@@ -1666,3 +1666,13 @@ donde esa persona no trabaja, y eso ensucia los KPIs por cliente.
 - **Carga automática:** `scripts/contenido/cargar_plan.py` (copia instalada en `~/.local/share/project360/`, fuera del Escritorio, para la tarea programada); lee la llave de `~/.config/project360/api-contenido.env` y nunca la imprime. Instrucciones para `lyra-sabado` en `marisol_cerebro/marca-personal-contexto/contenido/planes/CARGA-PROJECT360.md`.
 - **Publicar directo:** sí, desde el panel de la pieza (Publicar ahora / Programar, cron cada 10 min). Las 66 piezas publicadas hasta hoy están como `manual`: el primer reel publicado desde la app es la prueba de punta a punta.
 - **Pendiente de la founder:** crear la llave (Configuración → API y Desarrolladores) con "Crear piezas de contenido" y guardarla con `read -s`. La carga de las 9 piezas del 28-dic no se hizo: no estaba aprobada.
+
+## 2026-12-29 — Contenido: publicación automática con aprobación de la dueña, activada
+
+- **Aprobado por Marisol en el chat** («Sí, todo»): migración 077 en la base real, publicar `claude/contenido-video` + `claude/contenido-calendario` (merge `b4d3457`), entregar P21 y borrar las 21 piezas viejas rechazadas.
+- **Cómo funciona:** el equipo sube video final (≤50 MB), portada JPG (≤8 MB, Meta solo acepta JPEG en `cover_url`), caption y hora (Bogotá) por `POST /api/v1/content/video`. La pieza queda en revisión y pendiente. Solo la dueña de la agencia aprueba (`contenido_aprobar_programar`); el publicador cada 10 min exige `status='scheduled'` **y** `approval='approved'`. Cambiar video, portada o caption después de aprobar la devuelve a pendiente (trigger `contenido_reaprobar`). Hora vencida o con menos de 5 min → pide otra.
+- **Antes de activar:** Supabase no tenía copias automáticas (0, sin PITR). Respaldo propio en `~/.config/project360/respaldos/2026-12-29_1940_*` (esquema + 92 piezas). Ninguna pieza estaba programada ni aprobada sin publicar, así que nada salió solo.
+- **Deshacer:** volver a la versión anterior en Vercel quita el filtro de aprobación; la columna `cover_url` y las funciones nuevas no estorban a la app vieja.
+- **Pipeline → Calendario** en Contenido: Calendario primero, Tablero segundo. Solo textos; nombres internos y Ventas sin cambios.
+- **21 piezas viejas borradas** (A1–A7, B1–B7, C1, C2, C4–C7, G18 de Marca Personal), verificadas por id contra la copia: sin cambios, sin video, sin Instagram, sin métricas ni leads. Copia y SQL de restauración (probado) en `~/.config/project360/respaldos/2026-12-29_*21-viejas*`.
+- **Primera prueba:** P21 «Tres frases para dejar en 2026», 30-dic 1:00 p. m., pendiente de que Marisol la apruebe en la app.

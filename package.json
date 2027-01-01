@@ -20,7 +20,7 @@
     "test:daily": "node pruebas/daily-plantilla.mjs",
     "test:pendientes": "node pruebas/mis-pendientes.mjs",
     "test:periodos": "node pruebas/periodos.mjs",
-    "test:texto": "node pruebas/limpiar-texto.mjs",
+    "test:texto": "node pruebas/limpiar-texto.mjs && node pruebas/espacio-agencia.mjs",
     "test:paginar": "node pruebas/paginar.mjs",
     "test:seguimiento": "node pruebas/lead-seguimiento.mjs"
   },

@@ -13,6 +13,7 @@ import { cn } from '@/utils/cn';
 import { useClientStore } from '@/store/useClientStore';
 import { clientSigla } from '@/utils/sigla';
 import { toast } from '@/store/useToastStore';
+import { estadoCasillaAgencia, confirmacionMarcarAgencia } from '@/utils/espacioAgencia';
 import { regenerateBrainSection } from '@/services/claudeApi';
 import { AIOptionsFlow } from './AIOptionsFlow';
 import { ClientInfoEditor } from './ClientInfoEditor';
@@ -43,28 +44,39 @@ export function ProfileModule({ client, readOnly = false }: { client: Client; re
   const [active, setActive] = useState<SubSection>('1A');
   const [infoEditorOpen, setInfoEditorOpen] = useState(false);
   const updateClient = useClientStore((s) => s.updateClient);
+  const clientes = useClientStore((s) => s.clients);
+  const casillaAgencia = estadoCasillaAgencia(client, clientes);
   const accent = client.primaryColor;
 
   return (
     <div className="space-y-4">
       {/* Espacio de Agencia — marca este cliente como el contenedor interno
-          (reuniones compartidas). Solo el owner. */}
-      {!readOnly && (
+          (reuniones compartidas). Solo el owner. Uno por agencia: si ya existe
+          otro, no se puede marcar aquí (auditoría 18-dic [3]); desmarcar
+          siempre se puede. Ver `utils/espacioAgencia.ts`. */}
+      {!readOnly && casillaAgencia.modo === 'bloqueada' && (
+        <div className="surface px-4 py-3 text-[11px] text-text-muted">
+          🏛️ El Espacio de Agencia es <b className="text-text-primary">{casillaAgencia.espacio}</b>. Solo puede haber uno.
+        </div>
+      )}
+      {!readOnly && casillaAgencia.modo !== 'bloqueada' && (
         <label className="surface px-4 py-3 flex items-start gap-2.5 cursor-pointer">
           <input
             type="checkbox"
             checked={!!client.isAgency}
             onChange={(e) => {
-              updateClient(client.id, { isAgency: e.target.checked });
-              toast.success(e.target.checked ? 'Marcado como Espacio de Agencia' : 'Ya no es Espacio de Agencia');
+              const marcar = e.target.checked;
+              if (marcar && !confirm(confirmacionMarcarAgencia(client.name))) return;
+              updateClient(client.id, { isAgency: marcar });
+              toast.success(marcar ? 'Marcado como Espacio de Agencia' : 'Ya no es Espacio de Agencia');
             }}
             className="h-4 w-4 mt-0.5 accent-accent-violet"
           />
           <span className="min-w-0">
             <span className="block text-sm text-text-primary">🏛️ Este es el Espacio de Agencia</span>
             <span className="block text-[11px] text-text-muted mt-0.5">
-              Activado, deja de aparecer en la lista de clientes y pasa a la sección <b>Agencia</b> del menú.
-              Ahí viven las reuniones compartidas (planeación, sprint de cierre, gerencia).
+              Activado, deja de contarse como cliente (sale de Clientes y del Dashboard) y sus reuniones
+              pasan a ser internas: planeación, sprint de cierre, gerencia. Solo puede haber uno por agencia.
             </span>
           </span>
         </label>

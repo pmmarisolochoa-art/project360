@@ -451,6 +451,9 @@ function teamMemberToRow(m: Partial<TeamMember>, partial = false): Record<string
   if (!partial || m.email !== undefined) row.email = m.email ?? null;
   if (!partial || m.telefono !== undefined) row.telefono = m.telefono ?? null;
   if (!partial || m.veTodasTareas !== undefined) row.ve_todas_tareas = m.veTodasTareas ?? false;
+  // `rowToTeamMember` lee `departamentos`: si aquí no se escribe, crear o
+  // editar por este camino deja a la persona sin sus accesos por departamento.
+  if (!partial || m.departamentos !== undefined) row.departamentos = m.departamentos ?? [];
   if (!partial || m.avatarColor !== undefined) row.avatar_color = m.avatarColor;
   if (!partial || m.funciones !== undefined) row.funciones = m.funciones ?? [];
   if (!partial || m.kpis !== undefined) row.kpis_custom = m.kpis ?? { values: {}, history: {}, custom: [] };

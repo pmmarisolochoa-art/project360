@@ -179,9 +179,11 @@ export const cambiarEstado = z
   .strict();
 
 /**
- * Fuente del lead — espejo del CHECK de `leads.fuente` (migración 048). Igual
- * que `ETIQUETAS`: no se copia el valor, se declara aquí una sola vez porque
- * la app y esta API son los dos únicos consumidores.
+ * Fuente del lead — espejo del CHECK de `leads.fuente` (hoy, migración 059).
+ * OJO: esta lista existe en TRES sitios — el CHECK de la base, aquí y
+ * `LEAD_SOURCES` en `src/types/lead.ts`. `pruebas/listas-fuentes-lead.mjs`
+ * (en `test:api`) falla si difieren. Una fuente nueva entra primero en la base
+ * (R-19) y luego en las dos listas de código.
  */
 export const FUENTES_LEAD = ['meta_ads', 'reel', 'story', 'carrusel', 'perfil', 'referido', 'whatsapp', 'dm', 'otro'] as const;
 
